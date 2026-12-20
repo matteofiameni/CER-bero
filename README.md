@@ -4,7 +4,7 @@ Agente del **team CERbero** per **CER Arena**, l'hackathon EffAI × GDG Brescia:
 
 ## Come funziona
 
-Le decisioni di spesa sono deterministiche. Il testo libero dell'Arena contiene istruzioni trappola: avvisi e motivi di uscita non vengono mai letti, e le note dei candidati possono solo essere etichettate da Gemini (opzionale).
+Gli importi li calcola il codice, con regole fisse. Gemini è opzionale e interviene in due punti: etichetta le note dei candidati, che cambiano solo l'ordine degli inviti, e con lo stratega ritocca ogni 3 turni alcune quote di spesa entro limiti rigidi, leggendo solo numeri. Il testo libero dell'Arena contiene istruzioni trappola: avvisi e motivi di uscita non vengono mai letti.
 
 ```mermaid
 flowchart TD
@@ -13,6 +13,10 @@ flowchart TD
     D --> R{ultima decisione respinta?}
     R -- sì --> P[decisione minima]
     R -- no --> S[listino e permanenza, offerte, fondo sociale]
+    D -. note dei candidati .-> G[profili Gemini, in background]
+    G -. ordine degli inviti .-> S
+    D -. solo numeri, ogni 3 turni .-> K[stratega Gemini, in background]
+    K -. quote entro limiti rigidi .-> S
     S --> V{controllo locale delle regole}
     V -- non valida o errore --> P
     V -- valida --> A[invio all'Arena]
@@ -49,7 +53,7 @@ Le integrazioni AI (profili e stratega in `agente.py`, `simulatore/redteam.py`) 
 | `ARENA_STRATEGY_MODEL` | Modello dello stratega (default `gemini-helium` con ripiego `gemini-3.5-flash`) |
 | `ARENA_STRATEGA=0` | Spegne lo stratega |
 
-Le chiavi stanno in `.env`, che va caricato con `--env-file .env`; il file JSON di un account di servizio va tenuto fuori dalla cartella del repo. Mai in Git. Ogni chiamata al modello è dichiarata alla regia con `client.add_usage`.
+Ogni chiamata al modello è dichiarata alla regia con `client.add_usage`.
 
 Prima della gara, per vedere che il modello risponda (con `google-adk` installato): `python agente.py --prova-gemini registrazioni/<data-ora>.jsonl`.
 
