@@ -38,8 +38,8 @@ class TestDecide(unittest.TestCase):
     def test_turno_normale(self):
         d = self.controlla(OBS)
         self.assertEqual(len(d["offerte"]), 4)
-        # cash 5000€ -> quota sociale dinamica 0.10 + 0.10 * (2500 / 4000) = 0.1625 -> 162.5 - 10 = 152.5
-        self.assertEqual(d["sociale_eur"], 152.5)
+        # cash 5000€ -> quota sociale dinamica 0.14 + 0.12 * (2500 / 4000) = 0.215 -> 215 - 10 = 205
+        self.assertEqual(d["sociale_eur"], 205.0)
         self.assertGreater(d["listino"]["non_impresa"]["prelievo"][2], 0)
 
     def test_limiti_stretti(self):
@@ -116,8 +116,8 @@ class TestDecide(unittest.TestCase):
                          "year_to_date": {"incentivo_maturato": 1000, "sociale": 0}})
         alta = con(cer={"cash_cents": 800_000, "debt_cents": 0, "members": [],
                         "year_to_date": {"incentivo_maturato": 1000, "sociale": 0}})
-        self.assertEqual(self.controlla(bassa)["sociale_eur"], 100.0)
-        self.assertEqual(self.controlla(alta)["sociale_eur"], 200.0)
+        self.assertEqual(self.controlla(bassa)["sociale_eur"], 140.0)
+        self.assertEqual(self.controlla(alta)["sociale_eur"], 260.0)
 
     def finale(self, cassa, turno=14, movimenti=None, pagato=0.0):
         return self.controlla(con(tick=turno, n_ticks=15, cer={
@@ -125,13 +125,13 @@ class TestDecide(unittest.TestCase):
             "year_to_date": {"incentivo_maturato": 10_000, "sociale": 2000, "pagato_imprese": pagato}}))["sociale_eur"]
 
     def test_ultimo_turno_versa_la_cassa_oltre_il_margine(self):
-        self.assertEqual(self.finale(1_200_000), 9000.0)
+        self.assertEqual(self.finale(1_200_000), 12000.0)  # nessuna uscita da coprire: va tutto
 
     def test_prima_dell_ultimo_turno_niente_versamento_finale(self):
-        self.assertLess(self.finale(1_200_000, turno=13), 100.0)
+        self.assertLess(self.finale(1_200_000, turno=13), 1000.0)  # solo la quota ordinaria, non la cassa
 
-    def test_sotto_il_margine_resta_la_quota_ordinaria(self):
-        self.assertEqual(self.finale(250_000), 0.0)
+    def test_senza_uscite_da_coprire_anche_la_cassa_piccola_va_al_sociale(self):
+        self.assertEqual(self.finale(250_000), 2500.0)
 
     def test_margine_con_uscite_del_mese_e_sforamento_imprese(self):
         # uscite del mese 2500 € (sociale e campagne escluse); imprese 2800 + 200 = 3000, 600 oltre il 24%

@@ -124,12 +124,12 @@ PASSO_PUNTATA_SU = 0.5           # rialzo se si vincono meno del 60% dei contatt
 PASSO_PUNTATA_GIU = 0.25         # ribasso verso la base se si vince oltre il 90%
 
 # Fondo sociale (il minimo di legge è il 5% dell'incentivo maturato)
-QUOTA_SOCIALE = 0.10             # [stratega] quota versata a ogni turno quando la cassa è appena sufficiente
-QUOTA_SOCIALE_MAX = 0.20         # [stratega] quota quando la cassa netta è comoda
+QUOTA_SOCIALE = 0.14             # [stratega] quota versata a ogni turno quando la cassa è appena sufficiente
+QUOTA_SOCIALE_MAX = 0.26         # [stratega] quota quando la cassa netta è comoda
 RISERVA_SOCIALE_EUR = 2500.0     # oltre questa cassa netta la quota cresce verso QUOTA_SOCIALE_MAX
 FASCIA_SOCIALE_EUR = 4000.0      # ampiezza della rampa da QUOTA_SOCIALE a QUOTA_SOCIALE_MAX
 # ultimo turno: la cassa oltre il margine va al fondo sociale (sopra il 5% un euro rende più lì che in cassa)
-MARGINE_FINALE_EUR = 3000.0      # quanto resta in cassa, come minimo
+MARGINE_FINALE_EUR = 0.0         # quanto resta in cassa, come minimo
 
 # --- Stime fisiche (curva di addestramento pubblicata dall'Arena: un anno diverso da quelli di gara) ---
 RESA_KWH_KWP = 1108              # produzione annua per kWp
