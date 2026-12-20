@@ -41,12 +41,12 @@ uv run --no-project --with-requirements requirements.txt python agente.py
 
 ### Profili e stratega con Google ADK (opzionale)
 
-Le due integrazioni AI dell'agente passano da **Google ADK** (`Agent` + `InMemoryRunner`) e stanno in `agente.py`: il profilatore delle note dei candidati e lo stratega. Si accendono da sole se trovano `GOOGLE_API_KEY`/`GEMINI_API_KEY` oppure `GOOGLE_GENAI_USE_VERTEXAI=1` con le variabili Vertex AI indicate in [docs/regolamento.md](docs/regolamento.md).
+Le integrazioni AI (profili e stratega in `agente.py`, `simulatore/redteam.py`) girano su **Google AI Studio** (`vertexai=False`, chiave `GOOGLE_API_KEY` o `GEMINI_API_KEY`) tramite **Google ADK** (`Agent` + `InMemoryRunner`). Il classificatore dei profili usa di default `gemini-decision-2` (0 token in uscita + filtro semantico anti-injection) con ripiego automatico e circuit breaker su `gemini-3.5-flash-lite` (cambiabile con `ARENA_MODEL`); lo stratega (disattivabile con `ARENA_STRATEGA=0`, cambiabile con `ARENA_STRATEGY_MODEL`) e `simulatore/redteam.py` usano di default `gemini-helium` con ripiego su `gemini-3.5-flash`. Le chiavi stanno in `.env`, caricato con `--env-file .env`; mai in Git.
 
 | Variabile | Effetto |
 |---|---|
-| `ARENA_MODEL` | Modello dei profili (default `gemini-decision-2` con ripiego `gemini-3.5-flash-lite` su Vertex AI) |
-| `ARENA_STRATEGY_MODEL` | Modello dello stratega (default `gemini-3.5-flash` su Vertex AI con ripiego `gemini-3.5-flash-lite`) |
+| `ARENA_MODEL` | Modello dei profili (default `gemini-decision-2` con ripiego `gemini-3.5-flash-lite`) |
+| `ARENA_STRATEGY_MODEL` | Modello dello stratega (default `gemini-helium` con ripiego `gemini-3.5-flash`) |
 | `ARENA_STRATEGA=0` | Spegne lo stratega |
 
 Le chiavi stanno in `.env`, che va caricato con `--env-file .env`; il file JSON di un account di servizio va tenuto fuori dalla cartella del repo. Mai in Git. Ogni chiamata al modello è dichiarata alla regia con `client.add_usage`.

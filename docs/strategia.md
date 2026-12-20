@@ -19,8 +19,8 @@ Ogni valore numerico è una **stima** da tarare: l'economia dell'Arena non è pu
 | Fondo sociale | Dinamico: da `QUOTA_SOCIALE` a `QUOTA_SOCIALE_MAX` dell'incentivo maturato al crescere della cassa netta sopra `RISERVA_SOCIALE_EUR`, versato a ogni turno |
 | Versamento finale | All'ultimo turno va al fondo sociale la cassa oltre il margine: il maggiore fra `MARGINE_FINALE_EUR` e le uscite dell'ultima chiusura di mese più il caso peggiore di restituzione sulle imprese |
 | Campagne | Mirate per fase dell'anno e bilancio energetico (solo consumatori in surplus solare, prosumer/produttori se manca produzione; imprese solo se pagate), in ogni turno tranne l'ultimo, sopra `RISERVA_CAMPAGNE_EUR`; budget `QUOTA_CASSA_CAMPAGNE` della cassa netta e puntata autoregolata su `last_tick.campagne` |
-| Profili (opzionale) | Google ADK (`Agent` + `InMemoryRunner`): `gemini-decision-2` (adapter `BaseLlm`, difesa anti-injection) con ripiego su `gemini-3.5-flash-lite` Vertex AI. Riordina i candidati solo *dentro* ciascun tipo di consumatore, senza cambiare spesa |
-| Stratega (opzionale) | Supervisore asincrono Google ADK (`Agent` + `output_schema`) su soli KPI numerici: `gemini-3.5-flash` su Vertex AI con ripiego su `gemini-3.5-flash-lite`. Ogni 3 turni ritocca sei quote dentro `LIMITI_PARAMETRI`. Beneficio non dimostrato |
+| Profili (opzionale) | Su **Google AI Studio** (`vertexai=False`) tramite Google ADK (`Agent` + `InMemoryRunner`): `gemini-decision-2` primario (0 token in uscita + filtro semantico anti-injection) con ripiego automatico e circuit breaker su `gemini-3.5-flash-lite` (`thinking_level="MINIMAL"`). Riordina i candidati solo *dentro* ciascun tipo di consumatore, senza cambiare spesa. |
+| Stratega (opzionale) | Su **Google AI Studio** (`vertexai=False`) tramite Google ADK (`Agent` + `output_schema`) su soli KPI numerici (zero stringhe libere dell'Arena): `gemini-helium` primario (`thinking_level="LOW"`) con ripiego automatico e circuit breaker su `gemini-3.5-flash`. Aggiorna ogni 3 turni poche quote dentro intervalli rigidi. |
 
 Protezioni:
 
