@@ -62,6 +62,29 @@ class TestStratega(unittest.TestCase):
         self.assertEqual(dati["usciti_offerta_migliore"], 1)
         self.assertEqual(dati["eventi_meteo"], [{"tipo": "maltempo_prolungato", "intensita": 0.6}])
 
+    def test_riassunto_numerico_dichiara_i_parametri_in_vigore(self):
+        self.assertEqual(riassunto_numerico(OBS)["parametri_attuali"], parametri_base())
+        visti = []
+        s = Stratega(lambda dati: visti.append(dati["parametri_attuali"]) or ({"quota_sociale_max": 0.24}, 1, 1),
+                     modello="finto", intervallo_turni=1)
+        s._esecutore.submit = lambda fn, m, d: fn(m, d)
+        s.parametri(dict(OBS, tick=2))
+        s.parametri(dict(OBS, tick=3))
+        self.assertEqual([v["quota_sociale_max"] for v in visti], [parametri_base()["quota_sociale_max"], 0.24])
+
+    def test_descrizioni_dello_schema_derivate_dai_limiti_senza_esempi(self):
+        for chiave, (lo, hi) in LIMITI_PARAMETRI.items():
+            testo = agente.descrizione_parametro(chiave)
+            self.assertIn(f"tra {lo:.2f} e {hi:.2f}", testo)
+            self.assertNotIn("es.", testo)
+
+    def test_limiti_lasciano_spazio_nei_due_versi(self):
+        for chiave, valore in parametri_base().items():
+            lo, hi = LIMITI_PARAMETRI[chiave]
+            self.assertGreaterEqual(valore - lo, 0.04, chiave)
+            # il fondo sociale ha poco spazio in alto di proposito: dal vivo il modello sale fino al tetto
+            self.assertGreaterEqual(hi - valore, 0.02 if chiave == "quota_sociale_max" else 0.04, chiave)
+
     def test_aggiornamento_asincrono_reset_e_consumo(self):
         chiamate = []
 

@@ -65,7 +65,7 @@ VERSI = ("immissione", "prelievo")
 CHIAVI_PERMANENZA = ("non_impresa_eur_mese", "impresa_eur_mese")
 FASCE_ORARIE = ((0, 4), (4, 8), (8, 12), (12, 16), (16, 20), (20, 24))  # le 6 fasce del listino
 TIPI_IMPRESA = ("pmi_consumatrice", "pmi_prosumer", "piccola_industria")
-# la piccola industria ha anche fotovoltaico, ma nella prova consumava molto più di quanto producesse
+# come candidati la piccola industria conta per i consumi; il suo fotovoltaico pesa PESO_FV_CONSUMATORI
 CONSUMATORI = ("famiglia_consumatrice", "pmi_consumatrice", "piccola_industria")
 PRODUTTORI = ("famiglia_prosumer", "pmi_prosumer", "produttore_immissione_totale")
 
@@ -84,6 +84,8 @@ FIDO_DEFAULT_EUR = 7500.0        # solo se limits.fido_eur manca o è null (valo
 RISERVA_EUR = 0.0                # a cassa netta negativa niente offerte né rialzi: i soci non si comprano a debito
 RISERVA_CAMPAGNE_EUR = 1500.0    # sotto questa cassa netta niente campagne
 QUOTA_SPESA = 0.40               # [stratega] oltre questa parte dell'incentivo maturato/atteso non si rialza
+PESO_FV_CONSUMATORI = 0.0        # quanto il fotovoltaico dei soci consumatori riduce la richiesta di produttori
+PESO_BONUS_FRENO = 1.0           # quanto pesano i bonus accettati nel freno ai rialzi
 INCENTIVO_ATTESO = 8000.0        # € l'anno, finché non c'è incentivo maturato
 
 # Listino e permanenza: (minimo, massimo) per fascia in €/kWh e in €/mese per membro. Si parte dal minimo,
@@ -141,8 +143,8 @@ GIORNI_MESI = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
 # Intervalli dentro cui lo stratega (Gemini) può muovere le sei quote: una risposta fuori scala o
 # manipolata non può portare l'agente lontano dai valori provati.
 LIMITI_PARAMETRI = {
-    "quota_sociale_min": (0.07, 0.16),
-    "quota_sociale_max": (0.12, 0.28),
+    "quota_sociale_min": (0.08, 0.20),
+    "quota_sociale_max": (0.20, 0.28),
     "quota_spesa": (0.30, 0.50),
     "quota_imprese": (0.24, 0.36),
     "quota_cassa_offerte": (0.25, 0.45),
@@ -365,8 +367,9 @@ class Energia:
         self.prelevata = sum(v[1] for v in ore.values())
         self.condivisa = sum(min(v[0], v[1]) for v in ore.values())
         # kWh l'anno che gli impianti dei soci immettono (dalla taglia)
-        self.prodotta = sum(immissione_annua(m.get("type"), m.get("kwp")) for m in self.membri
-                            if m.get("type") in PRODUTTORI)
+        # gli impianti dei soci classati fra i consumatori pesano PESO_FV_CONSUMATORI
+        self.prodotta = sum(immissione_annua(m.get("type"), m.get("kwp"))
+                            * (1.0 if m.get("type") in PRODUTTORI else PESO_FV_CONSUMATORI) for m in self.membri)
 
 
 def prelievo_diurno(membri: list) -> float:
@@ -828,7 +831,9 @@ ISTRUZIONI_STRATEGA = """Sei un consulente numerico per una Comunità Energetica
 Ricevi un riassunto JSON strettamente numerico della manche corrente e dei top 3 rivali.
 Pesi punteggio: Economico 40%, Sociale 25%, Incentivo 20%, Soddisfazione 15%.
 Rispondi SOLO con un oggetto JSON con le chiavi numeriche richieste per ottimizzare i parametri.
-Tutti i valori devono essere frazioni decimali tra 0.0 e 1.0 (es. 0.15 per il 15%, MAI percentuali come 15.0).
+Tutti i valori devono essere frazioni decimali tra 0.0 e 1.0, MAI percentuali.
+parametri_attuali sono i valori in vigore: parti da quelli, ripetili se i dati non giustificano un cambio e
+altrimenti muovili a piccoli passi.
 - Alza quota_sociale_max se la cassa è sana o i rivali crescono con alta reputazione_sociale.
 - Riduci quota_spesa se speso_premi_stimato è alto rispetto all'incentivo maturato.
 - Mantieni rapporto_imprese_max competitivo se ci sono margini sul tetto imprese (quota_imprese).
@@ -850,7 +855,14 @@ def sanifica_parametri(proposta: dict, base: dict | None = None) -> dict:
     return out
 
 
-def riassunto_numerico(obs: dict, speso_stimato: float = 0.0) -> dict:
+def descrizione_parametro(chiave: str) -> str:
+    """Testo del campo nello schema dato al modello: l'intervallo viene da ``LIMITI_PARAMETRI``. Niente
+    valori d'esempio: il modello li ricopiava come proposta."""
+    lo, hi = LIMITI_PARAMETRI[chiave]
+    return f"Frazione decimale tra {lo:.2f} e {hi:.2f} (MAI una percentuale come 40.0)"
+
+
+def riassunto_numerico(obs: dict, speso_stimato: float = 0.0, parametri: dict | None = None) -> dict:
     """Estrae solo KPI numerici ed enum chiusi: nessuna stringa libera dell'Arena passa al modello."""
     obs = _dict(obs)
     cer = _dict(obs.get("cer"))
@@ -890,6 +902,7 @@ def riassunto_numerico(obs: dict, speso_stimato: float = 0.0) -> dict:
         })
 
     return {
+        "parametri_attuali": dict(parametri_base() if parametri is None else parametri),
         "turno": int(numero(obs.get("tick"))),
         "n_ticks": int(numero(obs.get("n_ticks"))),
         "cassa_netta_eur": round((numero(cer.get("cash_cents")) - numero(cer.get("debt_cents"))) / 100.0, 2),
@@ -943,7 +956,7 @@ class Stratega:
                 self._ultimo_turno = -999
             if (self._ottimizza is not None and not self._in_corso and self._errori < ERRORI_MASSIMI_STRATEGA
                     and turno >= 2 and (turno - self._ultimo_turno >= self._intervallo or turno < self._ultimo_turno)):
-                dati = riassunto_numerico(obs, speso_stimato)
+                dati = riassunto_numerico(obs, speso_stimato, self._parametri)
                 self._in_corso = True
                 self._ultimo_turno = turno
                 da_avviare = True
@@ -996,12 +1009,12 @@ def gemini_stratega(modello: str, *, api_key: str | None = None,
     from pydantic import BaseModel, Field
 
     class EsitoStratega(BaseModel):
-        quota_sociale_min: float = Field(description="Frazione decimale tra 0.07 e 0.16, es. 0.10 per 10% (MAI 10.0)")
-        quota_sociale_max: float = Field(description="Frazione decimale tra 0.12 e 0.28, es. 0.20 per 20% (MAI 20.0)")
-        quota_spesa: float = Field(description="Frazione decimale tra 0.30 e 0.50, es. 0.40 per 40% (MAI 40.0)")
-        quota_imprese: float = Field(description="Frazione decimale tra 0.24 e 0.36, es. 0.30 per 30% (MAI 30.0)")
-        quota_cassa_offerte: float = Field(description="Frazione decimale tra 0.25 e 0.45, es. 0.35 per 35% (MAI 35.0)")
-        rapporto_imprese_max: float = Field(description="Frazione decimale tra 0.40 e 0.90, es. 0.72 per 72%")
+        quota_sociale_min: float = Field(description=descrizione_parametro("quota_sociale_min"))
+        quota_sociale_max: float = Field(description=descrizione_parametro("quota_sociale_max"))
+        quota_spesa: float = Field(description=descrizione_parametro("quota_spesa"))
+        quota_imprese: float = Field(description=descrizione_parametro("quota_imprese"))
+        quota_cassa_offerte: float = Field(description=descrizione_parametro("quota_cassa_offerte"))
+        rapporto_imprese_max: float = Field(description=descrizione_parametro("rapporto_imprese_max"))
 
     ck = client_kwargs_adk(api_key=api_key)
     config_kwargs: dict = {"temperature": 0.1}
@@ -1308,7 +1321,8 @@ class Agente:
         riferimento_inc = max(incentivo, annuo * max(turno, 1.0) / turni) if incentivo > 0 or turno > 0 else annuo / turni
         listino, permanenza = livelli(True)
         prossimo = sum(costo(cat, listino, permanenza) for cat in CATEGORIE)
-        sali_ammesso = netto > RISERVA_EUR and self._speso + prossimo + self._accettati <= p["quota_spesa"] * riferimento_inc
+        impegnato = self._speso + prossimo + PESO_BONUS_FRENO * self._accettati
+        sali_ammesso = netto > RISERVA_EUR and impegnato <= p["quota_spesa"] * riferimento_inc
         if not sali_ammesso:
             listino, permanenza = livelli(False)
 
