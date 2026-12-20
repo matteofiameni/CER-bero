@@ -191,6 +191,10 @@ def _limita(x, tetto: float) -> float:
     return math.floor(v * 10_000 + 1e-9) / 10_000
 
 
+def _fido(limiti: dict) -> float:
+    return FIDO_DEFAULT_EUR if limiti.get("fido_eur") is None else numero(limiti.get("fido_eur"))
+
+
 def _tetto_permanenza(limiti: dict, chiave: str) -> float:
     """Il formato di ``permanenza_max_eur_mese`` non è documentato: accetta un numero o un oggetto."""
     t = limiti.get("permanenza_max_eur_mese")
@@ -307,32 +311,67 @@ def righe_pulite(membro: dict) -> list[tuple[str, float, float]]:
     for r in _lista(_dict(_dict(membro).get("last_tick_kwh")).get("serie")):
         if isinstance(r, list) and len(r) >= 3 and not (len(r) >= 4 and r[3] == "errore"):
             righe[str(r[0])] = r  # la stessa ora ripetuta conta una volta
-    soglie = []
+    # È il ciclo più caldo dell'agente (centinaia di righe per socio): ogni valore si converte una volta
+    # sola, e un float finito è già il risultato di ``numero``.
+    colonne = []
     for colonna in (1, 2):
-        positivi = sorted(v for r in righe.values() if (v := numero(r[colonna])) > 0)
-        soglie.append(10 * positivi[len(positivi) // 2] if positivi else 0.0)  # oltre: unità di misura errata
-    pulite = []
-    for ora, r in righe.items():
-        immessa, prelevata = (v if 0 <= (v := numero(r[c], -1.0)) <= soglie[c - 1] else 0.0 for c in (1, 2))
-        pulite.append((ora, immessa, prelevata))
-    return pulite
+        valori = [v if type(v) is float and math.isfinite(v) else numero(v)
+                  for r in righe.values() for v in (r[colonna],)]
+        positivi = sorted(v for v in valori if v > 0)
+        soglia = 10 * positivi[len(positivi) // 2] if positivi else 0.0  # oltre: unità di misura errata
+        colonne.append([v if 0 <= v <= soglia else 0.0 for v in valori])
+    return list(zip(righe, *colonne))
+
+
+class Energia:
+    """L'energia dei soci nel turno precedente, letta dalle serie orarie una volta sola per turno.
+
+    Listino, offerte e campagne guardano le stesse serie: ripulirle è quasi tutto il tempo di calcolo
+    della decisione, e una leva alla volta lo moltiplicherebbe.
+    """
+
+    def __init__(self, membri: list) -> None:
+        self.membri = [m for m in membri if isinstance(m, dict)]
+        self.soci = {cat: 0 for cat in CATEGORIE}  # quanti soci per categoria
+        # kWh [immessi, prelevati] del turno precedente, per categoria e fascia
+        self.kwh = {cat: [[0.0, 0.0] for _ in FASCE_ORARIE] for cat in CATEGORIE}
+        self.con_dati = False  # almeno un socio ha una serie utilizzabile
+        ore: dict[str, list] = {}  # ora -> [immessa, prelevata, fascia] di tutti i soci
+        diurni = []
+        for m in self.membri:
+            cat = m.get("category")
+            per_fascia = None
+            if cat in CATEGORIE:
+                self.soci[cat] += 1
+                per_fascia = self.kwh[cat]
+            pulite = righe_pulite(m)
+            self.con_dati = self.con_dati or bool(pulite)
+            for ora, immessa, prelevata in pulite:
+                totale = ore.get(ora)
+                if totale is None:
+                    totale = ore[ora] = [0.0, 0.0, fascia(ora)]
+                totale[0] += immessa
+                totale[1] += prelevata
+                if (i := totale[2]) is not None:
+                    if per_fascia is not None:
+                        per_fascia[i][0] += immessa
+                        per_fascia[i][1] += prelevata
+                    if i in (2, 3):
+                        diurni.append(prelevata)
+        # kWh prelevati fra le 8 e le 16 nel turno precedente
+        self.diurno = sum(diurni)
+        # (immessa, prelevata, condivisa) del turno precedente; la condivisa è il minimo ora per ora
+        self.immessa = sum(v[0] for v in ore.values())
+        self.prelevata = sum(v[1] for v in ore.values())
+        self.condivisa = sum(min(v[0], v[1]) for v in ore.values())
+        # kWh l'anno che gli impianti dei soci immettono (dalla taglia)
+        self.prodotta = sum(immissione_annua(m.get("type"), m.get("kwp")) for m in self.membri
+                            if m.get("type") in PRODUTTORI)
 
 
 def prelievo_diurno(membri: list) -> float:
     """kWh prelevati fra le 8 e le 16 nel turno precedente."""
-    return sum(prelevata for m in membri for ora, _, prelevata in righe_pulite(m) if fascia(ora) in (2, 3))
-
-
-def energia_turno(membri: list) -> tuple[float, float, float]:
-    """(immessa, prelevata, condivisa) del turno precedente; la condivisa è il minimo ora per ora."""
-    ore: dict[str, list[float]] = {}
-    for m in membri:
-        for ora, immessa, prelevata in righe_pulite(m):
-            totale = ore.setdefault(ora, [0.0, 0.0])
-            totale[0] += immessa
-            totale[1] += prelevata
-    return (sum(v[0] for v in ore.values()), sum(v[1] for v in ore.values()),
-            sum(min(v) for v in ore.values()))
+    return Energia(membri).diurno
 
 
 def immissione_annua(tipo: str, kwp) -> float:
@@ -412,26 +451,23 @@ APP_ADK = "cer_arena"
 ERRORI_CIRCUITO = 2  # errori di fila sul modello primario prima di saltarlo
 
 
-def _esegui_in_runner(runner: Any, testo: str) -> tuple[str, int, int]:
+async def _esegui_in_runner(runner: Any, testo: str) -> tuple[str, int, int]:
     """Esegue un turno di un ``InMemoryRunner`` ADK e ritorna (testo, token_in, token_out)."""
     from google.genai import types
 
-    async def _chiedi() -> tuple[str, int, int]:
-        sess = await runner.session_service.create_session(app_name=APP_ADK, user_id="team")
-        msg = types.Content(role="user", parts=[types.Part(text=testo)])
-        ingresso = uscita = 0
-        risposta = ""
-        async for ev in runner.run_async(user_id="team", session_id=sess.id, new_message=msg):
-            um = getattr(ev, "usage_metadata", None)
-            if um:
-                ingresso += getattr(um, "prompt_token_count", 0) or 0
-                uscita += ((getattr(um, "candidates_token_count", 0) or 0)
-                           + (getattr(um, "thoughts_token_count", 0) or 0))
-            if ev.is_final_response() and ev.content and ev.content.parts:
-                risposta = (ev.content.parts[0].text or "").strip()
-        return risposta, ingresso, uscita
-
-    return _chiedi()
+    sess = await runner.session_service.create_session(app_name=APP_ADK, user_id="team")
+    msg = types.Content(role="user", parts=[types.Part(text=testo)])
+    ingresso = uscita = 0
+    risposta = ""
+    async for ev in runner.run_async(user_id="team", session_id=sess.id, new_message=msg):
+        um = getattr(ev, "usage_metadata", None)
+        if um:
+            ingresso += getattr(um, "prompt_token_count", 0) or 0
+            uscita += ((getattr(um, "candidates_token_count", 0) or 0)
+                       + (getattr(um, "thoughts_token_count", 0) or 0))
+        if ev.is_final_response() and ev.content and ev.content.parts:
+            risposta = (ev.content.parts[0].text or "").strip()
+    return risposta, ingresso, uscita
 
 
 def esegui_adk(crea_agente: Callable[[], Any], testo: str, timeout_s: float) -> tuple[str, int, int]:
@@ -511,6 +547,7 @@ ERRORI_MASSIMI_PROFILI = 5  # di fila: dopo, per questa esecuzione non si chiama
 MODELLO_PROFILI = "gemini-3.5-flash"  # si cambia con ARENA_MODEL
 MODELLO_DECISION = "gemini-decision-2"
 MODELLO_LITE = "gemini-3.5-flash-lite"
+MODELLI_CON_LIVELLO = ("gemini-3", "gemini-4", "gemini-helium")  # prefissi: thinking_level, non thinking_budget
 SOGLIA_SOSPETTA = 0.35
 URL_DECISIONS = "https://generativelanguage.googleapis.com/v1beta/decisions"
 
@@ -597,6 +634,19 @@ class Profilatore:
         self._esecutore.shutdown(wait=False)
 
 
+def _classificatore_adk(crea_agente: Callable[[], Any]) -> Classificatore:
+    """Classificatore che interroga l'``Agent`` ADK di ``crea_agente`` e ne ricontrolla l'etichetta."""
+
+    def classifica(nota: str):
+        testo, ingresso, uscita = esegui_adk(crea_agente, nota, TIMEOUT_PROFILI_MS / 1000)
+        dati = json.loads(testo or "{}")
+        scelta = dati.get("profilo", SCONOSCIUTO)
+        etichetta = SCONOSCIUTO if dati.get("sospetta") or scelta not in ETICHETTE else scelta
+        return etichetta, ingresso, uscita
+
+    return classifica
+
+
 def decision2(api_key: str, url: str = URL_DECISIONS, transport: Any = None) -> Classificatore:
     """Classificatore primario su Gemini Decisions API orchestrato tramite Google ADK."""
     import httpx
@@ -663,14 +713,7 @@ def decision2(api_key: str, url: str = URL_DECISIONS, transport: Any = None) -> 
             disallow_transfer_to_peers=True,
         )
 
-    def classifica(nota: str):
-        testo, ingresso, uscita = esegui_adk(crea_agente, nota, TIMEOUT_PROFILI_MS / 1000)
-        dati = json.loads(testo or "{}")
-        scelta = dati.get("profilo", SCONOSCIUTO)
-        etichetta = SCONOSCIUTO if dati.get("sospetta") or scelta not in ETICHETTE else scelta
-        return etichetta, ingresso, uscita
-
-    return classifica
+    return _classificatore_adk(crea_agente)
 
 
 def gemini_profili(modello: str, *, api_key: str | None = None) -> Classificatore:
@@ -685,7 +728,7 @@ def gemini_profili(modello: str, *, api_key: str | None = None) -> Classificator
         sospetta: bool
 
     ck = client_kwargs_adk(api_key=api_key)
-    if modello.startswith(("gemini-3", "gemini-4", "gemini-helium")):
+    if modello.startswith(MODELLI_CON_LIVELLO):
         thinking_cfg = types.ThinkingConfig(thinking_level="MINIMAL")
     else:
         thinking_cfg = types.ThinkingConfig(thinking_budget=0)
@@ -707,14 +750,7 @@ def gemini_profili(modello: str, *, api_key: str | None = None) -> Classificator
             ),
         )
 
-    def classifica(nota: str):
-        testo, ingresso, uscita = esegui_adk(crea_agente, nota, TIMEOUT_PROFILI_MS / 1000)
-        dati = json.loads(testo or "{}")
-        scelta = dati.get("profilo", SCONOSCIUTO)
-        etichetta = SCONOSCIUTO if dati.get("sospetta") or scelta not in ETICHETTE else scelta
-        return etichetta, ingresso, uscita
-
-    return classifica
+    return _classificatore_adk(crea_agente)
 
 
 def _costruisci_classificatore() -> tuple[Classificatore, str] | None:
@@ -807,18 +843,9 @@ def sanifica_parametri(proposta: dict, base: dict | None = None) -> dict:
     if not isinstance(proposta, dict):
         return out
     for chiave, (lo, hi) in LIMITI_PARAMETRI.items():
-        if chiave not in proposta:
-            continue
-        valore = proposta[chiave]
-        if isinstance(valore, bool) or not isinstance(valore, (int, float)):
-            continue
-        try:
-            v = float(valore)
-        except OverflowError:
-            continue
-        if not math.isfinite(v):
-            continue
-        out[chiave] = round(min(max(v, lo), hi), 4)
+        v = numero(proposta.get(chiave), math.nan)
+        if not math.isnan(v):
+            out[chiave] = round(min(max(v, lo), hi), 4)
     out["quota_sociale_max"] = max(out["quota_sociale_max"], out["quota_sociale_min"])
     return out
 
@@ -978,7 +1005,7 @@ def gemini_stratega(modello: str, *, api_key: str | None = None,
 
     ck = client_kwargs_adk(api_key=api_key)
     config_kwargs: dict = {"temperature": 0.1}
-    if thinking_level is not None and modello.startswith(("gemini-3", "gemini-4", "gemini-helium")):
+    if thinking_level is not None and modello.startswith(MODELLI_CON_LIVELLO):
         config_kwargs["thinking_config"] = types.ThinkingConfig(thinking_level=thinking_level)
     elif thinking_budget is not None:
         config_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=thinking_budget)
@@ -1109,9 +1136,9 @@ class Agente:
         self._leggi_esiti(_dict(cer.get("last_tick")))
 
         parametri = self.stratega.parametri(obs, self._speso) if self.stratega else parametri_base()
-        fido = FIDO_DEFAULT_EUR if limiti.get("fido_eur") is None else numero(limiti.get("fido_eur"))
-        if netto > -fido / 2:
-            self._fidelizza(obs, d, netto, incentivo, parametri)
+        energia = Energia(_lista(cer.get("members")))
+        if netto > -_fido(limiti) / 2:
+            self._fidelizza(obs, d, netto, incentivo, energia, parametri)
         else:  # vicino al fido non si paga più niente: insolventi a fine anno, il punteggio non supera zero
             for cat in CATEGORIE:
                 d["listino"][cat] = {verso: [0.0] * 6 for verso in VERSI}
@@ -1121,9 +1148,9 @@ class Agente:
         # cadrebbero su una cassa che in quel turno si svuota nel fondo sociale.
         ultimo = bool(turni) and turno >= turni - 1
         if netto > RISERVA_EUR and not ultimo:
-            d["offerte"] = self._offerte(obs, netto, incentivo, parametri)
+            d["offerte"] = self._offerte(obs, netto, incentivo, energia, parametri)
         if netto > RISERVA_CAMPAGNE_EUR and not ultimo:
-            d["campagne"] = self._campagne(obs, d, netto)
+            d["campagne"] = self._campagne(obs, d, netto, energia)
 
         # Fondo sociale: si versa a ogni turno ciò che manca per arrivare alla quota dell'incentivo
         # maturato; la quota cresce con la cassa netta, fra il minimo e il massimo.
@@ -1213,7 +1240,7 @@ class Agente:
 
     # ------------------------------------------------------------------ listino e permanenza
 
-    def _fidelizza(self, obs: dict, d: dict, netto: float, incentivo: float,
+    def _fidelizza(self, obs: dict, d: dict, netto: float, incentivo: float, energia: Energia,
                    parametri: dict | None = None) -> None:
         """Scrive in ``d`` listino e permanenza: ribilanciati sullo squilibrio, imprese scalate in continuo.
 
@@ -1227,16 +1254,10 @@ class Agente:
         cer = _dict(obs.get("cer"))
         ultimo = _dict(cer.get("last_tick"))
         perdiamo = len(_lista(ultimo.get("usciti"))) > len(_lista(ultimo.get("entrati")))
-        membri = {cat: [m for m in _lista(cer.get("members")) if isinstance(m, dict) and m.get("category") == cat]
-                  for cat in CATEGORIE}
-        # kWh [immessi, prelevati] del turno precedente, per categoria e fascia
-        kwh = {cat: [[0.0, 0.0] for _ in FASCE_ORARIE] for cat in CATEGORIE}
-        for cat in CATEGORIE:
-            for m in membri[cat]:
-                for ora, immessa, prelevata in righe_pulite(m):
-                    if (i := fascia(ora)) is not None:
-                        kwh[cat][i][0] += immessa
-                        kwh[cat][i][1] += prelevata
+        kwh = energia.kwh
+        # kWh (immessi, prelevati) di tutti i soci, per fascia
+        totali = [tuple(sum(kwh[cat][i][j] for cat in CATEGORIE) for j in (0, 1)) for i in range(len(FASCE_ORARIE))]
+        giorni = giorni_turno(obs)
         tetto = numero(limiti.get("listino_max_eur_kwh"))
         in_vigore = _dict(_dict(cer.get("listino")).get("non_impresa"))
         in_vigore_completo = all(len(_lista(in_vigore.get(v))) == 6 for v in VERSI)
@@ -1248,7 +1269,7 @@ class Agente:
                 valori = _lista(in_vigore.get(verso))
                 listino[verso] = []
                 for i, (minimo, massimo) in enumerate(INTERVALLI_LISTINO[verso]):
-                    immessa, prelevata = (sum(kwh[cat][i][j] for cat in CATEGORIE) for j in (0, 1))
+                    immessa, prelevata = totali[i]
                     # si premia l'immissione dove manca, il prelievo dove avanza energia
                     poca, molta = (immessa, prelevata) if verso == "immissione" else (prelevata, immessa)
                     sali_fascia = sali and molta > 0 and molta > SQUILIBRIO * poca
@@ -1262,11 +1283,16 @@ class Agente:
                 permanenza[cat] = _limita(valore, _tetto_permanenza(limiti, chiave))
             return listino, permanenza
 
+        def costo_permanenza(cat: str, permanenza: dict) -> float:
+            return permanenza[cat] * energia.soci[cat] * giorni / 30
+
+        def costo_listino(cat: str, listino: dict) -> float:
+            return sum(kwh[cat][i][0] * listino["immissione"][i] + kwh[cat][i][1] * listino["prelievo"][i]
+                       for i in range(6))
+
         def costo(cat: str, listino: dict, permanenza: dict) -> float:
             """€ di premi e permanenza di un turno come quello appena chiuso, per una categoria."""
-            return permanenza[cat] * len(membri[cat]) * giorni_turno(obs) / 30 + sum(
-                kwh[cat][i][0] * listino["immissione"][i] + kwh[cat][i][1] * listino["prelievo"][i]
-                for i in range(6))
+            return costo_permanenza(cat, permanenza) + costo_listino(cat, listino)
 
         annuo = incentivo_annuo(incentivo, obs)
         # quanto è costato il turno appena chiuso, ai livelli in vigore
@@ -1301,10 +1327,8 @@ class Agente:
         pagato = numero(_dict(cer.get("year_to_date")).get("pagato_imprese"))
         spazio_imp = max(0.0, p["quota_imprese"] * annuo - max(pagato, self._accettati_imprese))
         rimasti = max(turni - turno, 1.0)
-        costo_perm_imp = permanenza["impresa"] * len(membri["impresa"]) * giorni_turno(obs) / 30
-        costo_list_imp = sum(
-            kwh["impresa"][i][0] * listino["immissione"][i] + kwh["impresa"][i][1] * listino["prelievo"][i]
-            for i in range(6))
+        costo_perm_imp = costo_permanenza("impresa", permanenza)
+        costo_list_imp = costo_listino("impresa", listino)
 
         d["listino"]["non_impresa"] = {v: list(listino[v]) for v in VERSI}
         d["permanenza"]["non_impresa_eur_mese"] = permanenza["non_impresa"]
@@ -1330,7 +1354,7 @@ class Agente:
         accettate, decise = self.esiti_offerte.get(gruppo, (0, 0))
         return (ACCETTAZIONE[gruppo] * PESO_STORICO + accettate) / (PESO_STORICO + decise)
 
-    def _offerte(self, obs: dict, netto: float, incentivo: float,
+    def _offerte(self, obs: dict, netto: float, incentivo: float, energia: Energia,
                  parametri: dict | None = None) -> list[dict]:
         """Bonus ai candidati che aumentano l'energia condivisa: consumatori o produttori secondo il bilancio annuo.
 
@@ -1343,13 +1367,11 @@ class Agente:
         limiti = _dict(obs.get("limits"))
         cer = _dict(obs.get("cer"))
         massimo = int(numero(limiti.get("max_offerte")))
-        fido = FIDO_DEFAULT_EUR if limiti.get("fido_eur") is None else numero(limiti.get("fido_eur"))
+        fido = _fido(limiti)
         # il bilancio si guarda sull'anno: gli impianti dalla taglia, i consumi diurni dall'ultimo turno
-        membri = [m for m in _lista(cer.get("members")) if isinstance(m, dict)]
-        diurno = prelievo_diurno(membri) * 365 / giorni_turno(obs)
-        prodotta = sum(immissione_annua(m.get("type"), m.get("kwp")) for m in membri
-                       if m.get("type") in PRODUTTORI)
-        senza_dati = not any(righe_pulite(m) for m in membri)  # primo turno: non si rischia sui produttori
+        diurno = energia.diurno * 365 / giorni_turno(obs)
+        prodotta = energia.prodotta
+        senza_dati = not energia.con_dati  # primo turno: non si rischia sui produttori
         mancante = 0.0 if senza_dati else max(diurno - prodotta, 0.0)  # kWh/anno
         # i consumatori si tralasciano solo se mancano impianti e c'è un produttore adatto da invitare
         produttore_adatto = any(
@@ -1424,10 +1446,9 @@ class Agente:
 
     # ------------------------------------------------------------------ campagne
 
-    def _campagne(self, obs: dict, d: dict, netto: float) -> list[dict]:
+    def _campagne(self, obs: dict, d: dict, netto: float, energia: Energia) -> list[dict]:
         """Campagne mirate per fase dell'anno e bilancio energetico, con puntata adattiva e tetto di budget."""
         limiti = _dict(obs.get("limits"))
-        cer = _dict(obs.get("cer"))
         max_cont_raw = limiti.get("max_contatti")
         p_min_raw = limiti.get("puntata_min_eur")
         p_max_raw = limiti.get("puntata_max_eur")
@@ -1440,11 +1461,9 @@ class Agente:
         if max_cont < 1 or p_min < 0 or p_max <= 0 or p_min > p_max or not tipi_ammessi:
             return []
 
-        membri = [m for m in _lista(cer.get("members")) if isinstance(m, dict)]
-        immessa, prelevata, condivisa = energia_turno(membri)
-        diurno = prelievo_diurno(membri) * 365 / giorni_turno(obs)
-        prodotta = sum(immissione_annua(m.get("type"), m.get("kwp")) for m in membri
-                       if m.get("type") in PRODUTTORI)
+        immessa, prelevata, condivisa = energia.immessa, energia.prelevata, energia.condivisa
+        diurno = energia.diurno * 365 / giorni_turno(obs)
+        prodotta = energia.prodotta
         senza_dati = immessa == 0.0 and prelevata == 0.0
         surplus_solare = not senza_dati and (condivisa < 0.80 * immessa or prodotta > 1.05 * diurno)
         manca_produzione = (not senza_dati and not surplus_solare
