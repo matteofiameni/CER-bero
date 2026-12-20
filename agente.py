@@ -91,9 +91,14 @@ INCENTIVO_ATTESO = 8000.0        # € l'anno, finché non c'è incentivo matura
 # Listino e permanenza: (minimo, massimo) per fascia in €/kWh e in €/mese per membro. Si parte dal minimo,
 # si sale a gradini dove serve; il listino cala di un gradino sul lato in surplus, la permanenza non scende.
 INTERVALLI_LISTINO = {
-    "immissione": ((0.0, 0.0), (0.0, 0.0), (0.0075, 0.0345), (0.006, 0.0285), (0.0165, 0.0525), (0.026, 0.071)),
+    "immissione": ((0.10, 0.10), (0.10, 0.10), (0.0075, 0.0345), (0.006, 0.0285), (0.0165, 0.0525), (0.026, 0.071)),
     "prelievo": ((0.0, 0.0), (0.0, 0.0), (0.004, 0.031), (0.004, 0.0375), (0.0, 0.0135), (0.0, 0.0)),
 }
+# Vetrina notturna: fasce in cui quasi nessuno immette. Il prezzo è fisso e vale intero anche per le
+# imprese; serve ad alzare la media del listino che i candidati confrontano (ipotesi del simulatore, non
+# provata in Arena: docs/strategia.md).
+FASCE_VETRINA = (0, 1)
+SOGLIA_VETRINA = 0.08            # quota di immissione in vetrina oltre la quale si segnala e non si alza
 INTERVALLI_PERMANENZA = {"non_impresa": (0.8, 1.25), "impresa": (0.4, 0.64)}
 GRADINI = 3                      # rialzi/ribassi per percorrere l'intervallo
 SQUILIBRIO = 1.2                 # oltre questo rapporto fra immessa e prelevata la fascia è sbilanciata
@@ -148,7 +153,7 @@ LIMITI_PARAMETRI = {
     "quota_spesa": (0.30, 0.50),
     "quota_imprese": (0.24, 0.36),
     "quota_cassa_offerte": (0.25, 0.45),
-    "rapporto_imprese_max": (0.40, 0.90),
+    "rapporto_imprese_max": (0.40, 0.55),
 }
 
 
@@ -1322,7 +1327,15 @@ class Agente:
         listino, permanenza = livelli(True)
         prossimo = sum(costo(cat, listino, permanenza) for cat in CATEGORIE)
         impegnato = self._speso + prossimo + PESO_BONUS_FRENO * self._accettati
-        sali_ammesso = netto > RISERVA_EUR and impegnato <= p["quota_spesa"] * riferimento_inc
+        # la vetrina notturna conta su kWh che non ci sono: se arrivano, lo si segnala e ci si ferma
+        immessa = sum(t[0] for t in totali)
+        quota_notte = sum(totali[i][0] for i in FASCE_VETRINA) / immessa if immessa > 0 else 0.0
+        notte_cara = quota_notte > SOGLIA_VETRINA
+        if notte_cara:
+            log.warning("i soci immettono di notte (%.1f%% dell'immesso, soglia %.1f%%): niente rialzi",
+                        100 * quota_notte, 100 * SOGLIA_VETRINA)
+        sali_ammesso = (not notte_cara and netto > RISERVA_EUR
+                        and impegnato <= p["quota_spesa"] * riferimento_inc)
         if not sali_ammesso:
             listino, permanenza = livelli(False)
 
@@ -1330,9 +1343,11 @@ class Agente:
         if in_vigore_completo:
             somma_prec = sum(
                 _limita(min(max(numero(_lista(in_vigore.get(v))[i]), mn), mx), tetto)
-                for v in VERSI for i, (mn, mx) in enumerate(INTERVALLI_LISTINO[v])
+                for v in VERSI for i, (mn, mx) in enumerate(INTERVALLI_LISTINO[v]) if mn < mx
             )
-            somma_nuova = sum(listino[v][i] for v in VERSI for i in range(6))
+            # i prezzi fissi restano fuori: diluirebbero la protezione sulle fasce che si muovono
+            somma_nuova = sum(listino[v][i] for v in VERSI for i, (mn, mx) in enumerate(INTERVALLI_LISTINO[v])
+                              if mn < mx)
             if somma_prec > 0 and somma_nuova < SOGLIA_TAGLIO_LISTINO * somma_prec:
                 listino, permanenza = livelli(sali_ammesso, consenti_discesa=False)
 
@@ -1343,6 +1358,11 @@ class Agente:
         rimasti = max(turni - turno, 1.0)
         costo_perm_imp = costo_permanenza("impresa", permanenza)
         costo_list_imp = costo_listino("impresa", listino)
+        # la vetrina non è scalata dal rapporto: il suo costo è fisso, fuori dal listino che si scala
+        piene = () if notte_cara else FASCE_VETRINA
+        fisso_notte = sum(kwh["impresa"][i][0] * listino["immissione"][i] for i in piene)
+        costo_perm_imp += fisso_notte
+        costo_list_imp -= fisso_notte
 
         d["listino"]["non_impresa"] = {v: list(listino[v]) for v in VERSI}
         d["permanenza"]["non_impresa_eur_mese"] = permanenza["non_impresa"]
@@ -1357,6 +1377,8 @@ class Agente:
             else:
                 scala_imp = rapporto_max
             d["listino"]["impresa"] = {v: [_limita(x * scala_imp, tetto) for x in listino[v]] for v in VERSI}
+            for i in piene:
+                d["listino"]["impresa"]["immissione"][i] = listino["immissione"][i]
         else:  # lo spazio sul tetto non basta nemmeno per la permanenza: alle imprese non si paga più
             d["permanenza"]["impresa_eur_mese"] = 0.0
             d["listino"]["impresa"] = {v: [0.0] * 6 for v in VERSI}

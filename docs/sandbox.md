@@ -39,6 +39,10 @@ Giocata il 2026-12-19 contro bot. Fonte: report del portale e registrazione loca
 
 Gemini non ha inciso (nessuna nota etichettata per errori 503 e 504 del servizio). L'effetto delle campagne non è isolabile.
 
+## Sandbox con lo stratega acceso (15 turni, 6 CER)
+
+Giocata il 2026-12-20 contro bot: punteggio 2,32, sociale 5,70. Gli altri indicatori non sono stati annotati. L'abbinamento alla manche `m261220-e3eb98` è dedotto dagli orari dei commit.
+
 ### Classifiche della Manche 01
 
 Dallo schermo in sala: EnGinEers 1197 MWh condivisi con 355 soci, CERbero 55 MWh con 54 soci. Le altre CER erano squadre vere.

@@ -28,8 +28,9 @@ from . import parametri
 
 # Quanto vale 1 punto di ogni indicatore (ragionevole - passivo). STIME per una manche da 15 turni e 6 CER,
 # ricavate dai punteggi veri (docs/simulatore.md, "Scale del punteggio"). I riferimenti simulati non si usano.
-SCALE = {"economico": 8000.0, "sociale": 2250.0, "incentivo": 45000.0, "soddisfazione": 0.18}
-CAMPI = (*mondo.PESI, "soci", "insolvente", "fiducia")
+# L'economico si confronta sulla sola cassa: nei punteggi veri il valore residuo non si vede.
+SCALE = {"economico": 7500.0, "sociale": 2600.0, "incentivo": 48000.0, "soddisfazione": 0.18}
+CAMPI = (*mondo.PESI, "cassa", "soci", "insolvente", "fiducia")
 
 
 @contextmanager
@@ -81,7 +82,8 @@ def punti(variante: dict, base: dict, economico: float = SCALE["economico"]) -> 
     """Punti in più (o in meno) rispetto alla base, un valore per mondo; insolvente = totale azzerato."""
     scale = {**SCALE, "economico": economico}
     return [-1.0 if variante["insolvente"][i] else
-            sum(peso * (variante[k][i] - base[k][i]) / scale[k] for k, peso in mondo.PESI.items())
+            sum(peso * (variante[g][i] - base[g][i]) / scale[k] for k, peso in mondo.PESI.items()
+                for g in ["cassa" if k == "economico" else k])
             for i in range(len(base["soci"]))]
 
 
@@ -100,14 +102,14 @@ def main() -> None:
         varianti[testo] = {k.strip(): ast.literal_eval(v) for k, v in (x.split("=", 1) for x in testo.split(";"))}
     esiti = confronta(varianti, range(args.semi), args.turni, args.cer, processi=args.processi)
 
-    print(f"{'variante':40s} {'economico':>9s} {'sociale':>8s} {'incent.':>8s} {'soddisf':>7s} {'fiducia':>7s} "
-          f"{'soci':>5s} {'insolv':>6s}  punti ± errore (scala eco 8000) | scala 5000 / 15000 | meglio")
+    print(f"{'variante':40s} {'cassa':>9s} {'sociale':>8s} {'incent.':>8s} {'soddisf':>7s} {'fiducia':>7s} "
+          f"{'soci':>5s} {'insolv':>6s}  punti ± errore (scala eco 7500) | scala 5500 / 8000 | meglio")
     base = esiti["attuale"]
     for nome, e in esiti.items():
         delta = punti(e, base)
         errore = stdev(delta) / len(delta) ** 0.5 if len(delta) > 1 else 0.0
-        altre = " / ".join(f"{mean(punti(e, base, s)):+5.2f}" for s in (5000, 15000))
-        print(f"{nome[:40]:40s} {mean(e['economico']):9.0f} {mean(e['sociale']):8.0f} {mean(e['incentivo']):8.0f} "
+        altre = " / ".join(f"{mean(punti(e, base, s)):+5.2f}" for s in (5500, 8000))
+        print(f"{nome[:40]:40s} {mean(e['cassa']):9.0f} {mean(e['sociale']):8.0f} {mean(e['incentivo']):8.0f} "
               f"{mean(e['soddisfazione']):7.3f} {mean(e['fiducia']):7.3f} {mean(e['soci']):5.0f} "
               f"{sum(e['insolvente']):6.0f}  {mean(delta):+6.3f} ± {errore:.3f}                 | {altre}     | "
               f"{sum(d > 0 for d in delta):3d}/{len(delta)}")

@@ -25,7 +25,7 @@ class TestTorneo(unittest.TestCase):
             torneo.confronta({"sbagliata": {"QUOTA_INESISTENTE": 1}}, range(1), 2, 2, P)
 
     def test_i_punti_azzerano_chi_e_insolvente(self):
-        base = {**{k: [1.0] for k in torneo.SCALE}, "soci": [10.0], "insolvente": [0.0]}
+        base = {**{k: [1.0] for k in torneo.SCALE}, "cassa": [1.0], "soci": [10.0], "insolvente": [0.0]}
         meglio = {**base, "sociale": [1.0 + torneo.SCALE["sociale"]]}
         self.assertAlmostEqual(torneo.punti(meglio, base)[0], 0.25)
         self.assertEqual(torneo.punti({**meglio, "insolvente": [1.0]}, base), [-1.0])

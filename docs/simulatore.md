@@ -96,12 +96,13 @@ Regola: una modifica entra solo se è positiva in entrambi i formati (`--turni 1
 
 ### Scale del punteggio
 
-Quanto vale un punto (ragionevole meno passivo), per una manche da 15 turni e 6 CER. Punteggi dal portale ([sandbox.md](sandbox.md)), valori nostri dalle registrazioni. Si assume che entrambi i riferimenti versino il 5% e che il passivo valga uguale nelle due sandbox.
+Quanto vale un punto (ragionevole meno passivo), stimato per una manche da 15 turni e 6 CER sui punteggi di tre sandbox ([sandbox.md](sandbox.md)). Sono stime: tre partite in tre mondi diversi, e il formato da 25 turni non ha dettagli utilizzabili.
 
 | Indicatore | Scala | Come è ricavata |
 |---|---|---|
-| Incentivo | 45000 € | Due equazioni (incentivo e sociale) in ognuna delle due sandbox: circa 45000 e 51000 |
-| Sociale | 2250 € | 5% della scala dell'incentivo |
-| Economico | 8000 € | (cassa + conguaglio della seconda sandbox − della prima) / (1,94 − 0,25); senza valore residuo, quindi probabile limite inferiore |
-| Soddisfazione | 0,18 | Differenza fra i due bot nel mondo simulato |
+| Incentivo | 48000 € | Le due sandbox con i quattro indicatori |
+| Sociale | 2600 € | Retta sui tre punteggi del sociale (0,15; 1,94; 5,70): circa 2640 €, lineare, nessun tetto visibile |
+| Economico | 7500 €, sulla sola cassa | Le due sandbox con i quattro indicatori: circa 7500 €. Il valore residuo del simulatore non si vede nei punteggi veri, quindi `torneo` confronta `cassa` |
+| Soddisfazione | 0,18 | Differenza fra i due bot nel mondo simulato; non verificabile dalle registrazioni |
 
+Le prove in [strategia.md](strategia.md) precedenti alla vetrina notturna usano le scale di allora (incentivo 45000, sociale 2250, economico 8000 con valore residuo): i loro punti non si confrontano con quelli nuovi.

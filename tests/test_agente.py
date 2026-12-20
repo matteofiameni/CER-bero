@@ -386,6 +386,36 @@ class TestEnergia(unittest.TestCase):
                                    impianto * (1 + agente.QUOTA_IMMESSA_PROSUMER))
 
 
+class TestVetrinaNotturna(unittest.TestCase):
+    def decisione(self, immessa_notte=0.0, listino=None, limiti=0.3):
+        membri = [{"id": "i1", "type": "piccola_industria", "category": "impresa",
+                   "last_tick_kwh": {"serie": [[1, immessa_notte, 50.0, "ok"], [13, 10.0, 200.0, "ok"]]}}]
+        cer = {"members": membri, "cash_cents": 500_000, "year_to_date": {"incentivo_maturato": 20_000}}
+        if listino:
+            cer["listino"] = listino
+        return Agente().decide(con(cer=cer, limits={"listino_max_eur_kwh": limiti}))
+
+    def test_la_notte_paga_a_prezzo_pieno_anche_le_imprese(self):
+        d = self.decisione()
+        for categoria in ("non_impresa", "impresa"):
+            self.assertEqual(d["listino"][categoria]["immissione"][:2], [0.10, 0.10])
+        self.assertLess(d["listino"]["impresa"]["immissione"][5], d["listino"]["non_impresa"]["immissione"][5])
+
+    def test_la_notte_rispetta_il_tetto_del_gioco(self):
+        self.assertEqual(self.decisione(limiti=0.05)["listino"]["non_impresa"]["immissione"][:2], [0.05, 0.05])
+
+    def test_se_la_notte_costa_troppo_lo_segnala_e_non_alza(self):
+        in_vigore = {c: {"immissione": [0.10, 0.10, 0.0075, 0.006, 0.0165, 0.026], "prelievo": [0.0] * 6}
+                     for c in ("non_impresa", "impresa")}
+        with mock.patch.object(agente.log, "warning") as avviso:  # il modulo spegne il logging
+            d = self.decisione(immessa_notte=5.0, listino=in_vigore)
+        self.assertIn("di notte", avviso.call_args.args[0])
+        famiglie, imprese = (d["listino"][c]["immissione"] for c in ("non_impresa", "impresa"))
+        self.assertEqual(famiglie[:2], [0.10, 0.10])  # non taglia
+        self.assertEqual(famiglie[3], 0.006)          # non alza, anche dove i soci prelevano di più
+        self.assertLess(imprese[0], 0.10)             # alle imprese torna il rapporto
+
+
 class TestCampagne(unittest.TestCase):
     LIMITI_CAMP = {
         "listino_max_eur_kwh": 0.3,

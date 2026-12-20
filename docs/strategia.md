@@ -8,7 +8,7 @@ Ogni valore numerico è una **stima** da tarare: l'economia dell'Arena non è pu
 
 | Leva | Regola |
 |---|---|
-| Listino | Per fascia: sale l'immissione dove manca energia (anche da 0 kWh), sale il prelievo dove avanza; discesa graduale di 1 gradino sul lato in surplus con soglia di tutela sul totale. Fasce notturne `0-8` a zero. Non insegue le altre CER |
+| Listino | Per fascia: sale l'immissione dove manca energia (anche da 0 kWh), sale il prelievo dove avanza; discesa graduale di 1 gradino sul lato in surplus con soglia di tutela sul totale. Fasce notturne `0-8` a prezzo fisso (`FASCE_VETRINA`, vedi sotto), imprese comprese. Non insegue le altre CER |
 | Permanenza | Sale se nel turno precedente sono usciti più soci di quanti ne siano entrati; non scende |
 | Freno ai rialzi | Nessun rialzo se premi, permanenza e bonus della manche supererebbero `QUOTA_SPESA` dell'incentivo maturato/atteso, o se la cassa netta è negativa |
 | Incentivo previsto (per il tetto imprese) | Il più basso fra la media per turno e la proiezione con il sole di ogni mese (curva di addestramento) |
@@ -80,6 +80,9 @@ Scelte del team. Ogni limite è stato provato **da solo** contro l'agente prima 
 | `PESO_FV_CONSUMATORI` (fotovoltaico dei soci consumatori nel calcolo dei produttori mancanti) | 0 (implicito) | 0 | Contro 0, semi 0–39: 0,1: −0,10 / −0,29; 0,25: −0,20 / −0,54; 0,5: −0,65 / −1,42; 1: −1,44 / −3,04 | **Lasciato a 0**: l'impianto c'è (nel registro 041924 la piccola industria immette), ma contarlo fa comprare meno produttori e nel simulatore cala l'incentivo |
 | `PESO_BONUS_FRENO` (bonus accettati nel freno ai rialzi) | 1 | 1 | Semi 0–39: 0: −0,82 / −1,19. Con listino × 1,33: −0,69 / −1,39; con × 2: −0,83 / −1,64 | **Tenuto** |
 | `INTERVALLI_LISTINO`, di nuovo verso l'alto | × 1 | × 1 | Semi 0–39: × 1,33: −0,29 / −0,59; × 2: −0,72 / −1,03 | **Tenuto** nel simulatore. Contro: nel registro 041924 76 uscite su 118 sono `offerta_migliore`, verso CER con premio di immissione fino a 0,081–0,117 €/kWh (noi al più 0,026) |
+| Vetrina notturna: immissione nelle fasce 0-4 e 4-8 (`INTERVALLI_LISTINO`, `FASCE_VETRINA`) | 0 | 0,10 €/kWh fisso, intero anche per le imprese, fuori dalla protezione del 15% | Semi 40–79, contro la strategia precedente: +0,87 ± 0,07 / +1,19 ± 0,10, meglio in 39 e 40 mondi su 40, nessun insolvente (scale di [simulatore.md](simulatore.md)) | **Accesa**. Il guadagno dipende da un'ipotesi del simulatore: i candidati confrontano la media semplice del listino. In Arena non è provata |
+| `SOGLIA_VETRINA` (guardia) | — | 8% dell'immesso nelle fasce vetrina | Nel mondo simulato la quota arriva a circa il 5%, nelle cinque registrazioni al più a circa il 2% in un turno | Oltre la soglia l'agente lo segnala, non alza nulla e le imprese tornano al rapporto |
+| `rapporto_imprese_max` dello stratega (`LIMITI_PARAMETRI`) | 0,40–0,90 | 0,40–0,55 | Nel torneo 0,6–0,9 va da −0,07 a −0,34; dal vivo lo stratega saliva a 0,58–0,70 | **Ristretto** |
 
 ### Effetto complessivo
 
