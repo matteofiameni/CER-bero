@@ -2,6 +2,7 @@
 import copy
 import logging
 import unittest
+from unittest import mock
 
 import agente
 from agente import Agente, righe_pulite, ripiego, valida
@@ -373,6 +374,16 @@ class TestDecide(unittest.TestCase):
         obs = con(cer={"listino": listino, "permanenza": {"non_impresa_eur_mese": 1, "impresa_eur_mese": 0}})
         self.assertEqual(ripiego(obs)["listino"], listino)
         self.assertEqual(ripiego(obs)["permanenza"]["non_impresa_eur_mese"], 1.0)
+
+
+class TestEnergia(unittest.TestCase):
+    def test_prodotta_pesa_il_fotovoltaico_dei_consumatori(self):
+        soci = [{"type": t, "kwp": 100.0} for t in ("piccola_industria", "produttore_immissione_totale")]
+        impianto = 100.0 * agente.RESA_KWH_KWP
+        self.assertAlmostEqual(agente.Energia(soci).prodotta, impianto)  # peso 0: solo i produttori
+        with mock.patch.object(agente, "PESO_FV_CONSUMATORI", 1.0):
+            self.assertAlmostEqual(agente.Energia(soci).prodotta,
+                                   impianto * (1 + agente.QUOTA_IMMESSA_PROSUMER))
 
 
 class TestCampagne(unittest.TestCase):
