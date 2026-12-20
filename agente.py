@@ -91,7 +91,7 @@ INCENTIVO_ATTESO = 8000.0        # € l'anno, finché non c'è incentivo matura
 # Listino e permanenza: (minimo, massimo) per fascia in €/kWh e in €/mese per membro. Si parte dal minimo,
 # si sale a gradini dove serve; il listino cala di un gradino sul lato in surplus, la permanenza non scende.
 INTERVALLI_LISTINO = {
-    "immissione": ((0.0, 0.0), (0.0, 0.0), (0.0075, 0.0345), (0.006, 0.0285), (0.0165, 0.0525), (0.026, 0.071)),
+    "immissione": ((0.015, 0.045), (0.0165, 0.0495), (0.0075, 0.0345), (0.006, 0.0285), (0.0165, 0.0525), (0.026, 0.071)),
     "prelievo": ((0.0, 0.0), (0.0, 0.0), (0.004, 0.031), (0.004, 0.0375), (0.0, 0.0135), (0.0, 0.0)),
 }
 INTERVALLI_PERMANENZA = {"non_impresa": (0.8, 1.25), "impresa": (0.4, 0.64)}

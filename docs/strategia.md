@@ -8,7 +8,7 @@ Ogni valore numerico è una **stima** da tarare: l'economia dell'Arena non è pu
 
 | Leva | Regola |
 |---|---|
-| Listino | Per fascia: sale l'immissione dove manca energia (anche da 0 kWh), sale il prelievo dove avanza; discesa graduale di 1 gradino sul lato in surplus con soglia di tutela sul totale. Fasce notturne `0-8` a zero. Non insegue le altre CER |
+| Listino | Per fascia: sale l'immissione dove manca energia (anche da 0 kWh), sale il prelievo dove avanza; discesa graduale di 1 gradino sul lato in surplus con soglia di tutela sul totale. Fasce notturne `0-8` con prelievo a zero e immissione attiva (`0,015–0,045` e `0,0165–0,0495` €/kWh) per incentivare la scarica delle batterie. Non insegue le altre CER |
 | Permanenza | Sale se nel turno precedente sono usciti più soci di quanti ne siano entrati; non scende |
 | Freno ai rialzi | Nessun rialzo se premi, permanenza e bonus della manche supererebbero `QUOTA_SPESA` dell'incentivo maturato/atteso, o se la cassa netta è negativa |
 | Incentivo previsto (per il tetto imprese) | Il più basso fra la media per turno e la proiezione con il sole di ogni mese (curva di addestramento) |

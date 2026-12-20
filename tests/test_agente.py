@@ -76,6 +76,14 @@ class TestDecide(unittest.TestCase):
         avanza_del_tutto = self.turno(100, 0)
         self.assertGreater(avanza_del_tutto["prelievo"][3], MINIMI["prelievo"][3])
 
+    def test_immissione_notturna_attiva_e_sale_su_deficit(self):
+        for indice, ora in ((0, 0), (1, 4)):
+            self.assertGreater(MINIMI["immissione"][indice], 0.0)
+            d = self.turno(0, 100, ora=ora)
+            self.assertGreater(d["immissione"][indice], MINIMI["immissione"][indice])
+            self.assertLessEqual(d["immissione"][indice], MASSIMI["immissione"][indice])
+            self.assertEqual(d["prelievo"][indice], 0.0)
+
     def test_non_scende_e_non_supera_il_massimo(self):
         in_mezzo = round((MINIMI["prelievo"][3] + MASSIMI["prelievo"][3]) / 2, 4)
         alto = {"immissione": [0.2] * 6, "prelievo": [0.0, 0.0, in_mezzo, in_mezzo, 0.0, 0.0]}
