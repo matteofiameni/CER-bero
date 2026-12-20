@@ -1,8 +1,8 @@
 """Arena locale per provare il nostro agente, a partire da una partita registrata.
 
-    python simulatore.py                                    # dati sintetici
-    python simulatore.py registrazioni/<data-ora>.jsonl     # turni veri registrati
-    python simulatore.py ... --scenari caos,stress --agenti 20
+    python -m simulatore.arena                                    # dati sintetici
+    python -m simulatore.arena registrazioni/<data-ora>.jsonl     # turni veri registrati
+    python -m simulatore.arena ... --scenari caos,stress --agenti 20
 
 Verifica protocollo, tempi e robustezza. NON calcola il punteggio: le osservazioni registrate
 non reagiscono alle decisioni, quindi non dice quale strategia rende di più.
@@ -20,7 +20,7 @@ import time
 
 import websockets
 
-import redteam
+from . import redteam
 from agente import Agente, collega
 
 SCADENZA_S = 30.0

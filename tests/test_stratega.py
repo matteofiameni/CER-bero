@@ -1,4 +1,4 @@
-"""Test di stratega.py, con un modello finto: nessuna chiamata a Google."""
+"""Test dello stratega di agente.py, con un modello finto: nessuna chiamata a Google."""
 import asyncio
 import copy
 import importlib.util
@@ -8,14 +8,12 @@ import unittest
 
 from unittest import mock
 
-import simulatore
-import stratega
-from agente import Agente
-from profili import esegui_adk
-from stratega import (DEFAULT_PARAMETRI, ERRORI_MASSIMI, LIMITI_PARAMETRI, MODELLO_STRATEGA,
-                      MODELLO_STRATEGA_RIPIEGO, Stratega, con_ripiego_stratega,
-                      da_ambiente, riassunto_numerico, sanifica_parametri)
-from test_agente import OBS
+from simulatore import arena as simulatore
+import agente
+from agente import (ERRORI_MASSIMI_STRATEGA, LIMITI_PARAMETRI, MODELLO_STRATEGA, MODELLO_STRATEGA_RIPIEGO, Agente,
+                    Stratega, con_ripiego, esegui_adk, parametri_base, riassunto_numerico, sanifica_parametri,
+                    stratega_da_ambiente)
+from tests.test_agente import OBS
 
 # find_spec solleva un errore se manca anche il pacchetto "google"
 _ADK_DISPONIBILE = bool(importlib.util.find_spec("google")) and bool(importlib.util.find_spec("google.adk"))
@@ -37,9 +35,9 @@ class TestStratega(unittest.TestCase):
         pulita = sanifica_parametri(sporca)
         self.assertEqual(pulita["quota_sociale_min"], LIMITI_PARAMETRI["quota_sociale_min"][1])
         self.assertEqual(pulita["quota_sociale_max"], pulita["quota_sociale_min"])
-        self.assertEqual(pulita["quota_spesa"], DEFAULT_PARAMETRI["quota_spesa"])
-        self.assertEqual(pulita["quota_imprese"], DEFAULT_PARAMETRI["quota_imprese"])
-        self.assertEqual(pulita["quota_cassa_offerte"], DEFAULT_PARAMETRI["quota_cassa_offerte"])
+        self.assertEqual(pulita["quota_spesa"], parametri_base()["quota_spesa"])
+        self.assertEqual(pulita["quota_imprese"], parametri_base()["quota_imprese"])
+        self.assertEqual(pulita["quota_cassa_offerte"], parametri_base()["quota_cassa_offerte"])
         self.assertEqual(pulita["rapporto_imprese_max"], LIMITI_PARAMETRI["rapporto_imprese_max"][0])
         self.assertNotIn("extra_malevola", pulita)
 
@@ -74,7 +72,7 @@ class TestStratega(unittest.TestCase):
         s = Stratega(finto, modello="finto", intervallo_turni=3)
         obs = copy.deepcopy(OBS)
         obs["tick"] = 0
-        self.assertEqual(s.parametri(obs)["quota_sociale_max"], DEFAULT_PARAMETRI["quota_sociale_max"])
+        self.assertEqual(s.parametri(obs)["quota_sociale_max"], parametri_base()["quota_sociale_max"])
         obs["tick"] = 2
         s.parametri(obs)
         s.attendi()
@@ -84,7 +82,7 @@ class TestStratega(unittest.TestCase):
 
         # cambio match_id resetta ai default
         self.assertEqual(s.parametri(dict(obs, match_id="m2", tick=0))["quota_sociale_max"],
-                         DEFAULT_PARAMETRI["quota_sociale_max"])
+                         parametri_base()["quota_sociale_max"])
 
     def test_dopo_troppi_errori_si_ferma(self):
         chiamate = []
@@ -97,7 +95,7 @@ class TestStratega(unittest.TestCase):
         s._esecutore.submit = lambda fn, m, d: fn(m, d)
         for t in range(2, 12):
             s.parametri(dict(OBS, tick=t))
-        self.assertEqual(len(chiamate), ERRORI_MASSIMI)
+        self.assertEqual(len(chiamate), ERRORI_MASSIMI_STRATEGA)
 
     def test_contro_arena_finta_dichiara_token_stratega(self):
         inizio, turni = simulatore.sintetici(6)
@@ -149,7 +147,7 @@ class TestStratega(unittest.TestCase):
         def secondario(dati):
             return {"quota_sociale_max": 0.21}, 30, 12
 
-        self.assertEqual(con_ripiego_stratega(primario, secondario)({"turno": 6}),
+        self.assertEqual(con_ripiego(primario, secondario)({"turno": 6}),
                          ({"quota_sociale_max": 0.21}, 30, 12))
 
     def test_da_ambiente_preferisce_flash_vertex(self):
@@ -161,8 +159,8 @@ class TestStratega(unittest.TestCase):
 
         env = {"GOOGLE_API_KEY": "k-finta", "GOOGLE_GENAI_USE_VERTEXAI": "1"}
         with mock.patch.dict("os.environ", env, clear=True), \
-                mock.patch.object(stratega, "gemini_stratega", side_effect=finto_gemini):
-            s = da_ambiente()
+                mock.patch.object(agente, "gemini_stratega", side_effect=finto_gemini):
+            s = stratega_da_ambiente()
         self.assertIsNotNone(s)
         try:
             self.assertEqual(s.modello, MODELLO_STRATEGA)

@@ -1,4 +1,4 @@
-"""Test di profili.py, con un modello finto: nessuna chiamata a Google."""
+"""Test dei profili di agente.py, con un modello finto: nessuna chiamata a Google."""
 import asyncio
 import copy
 import importlib.util
@@ -11,11 +11,10 @@ from unittest import mock
 
 import httpx
 
-import profili
-import simulatore
+from simulatore import arena as simulatore
 from agente import Agente
-from profili import SCONOSCIUTO, Profilatore, con_ripiego, decision2, esegui_adk, uso_vertex_abilitato
-from test_agente import OBS
+from agente import SCONOSCIUTO, Profilatore, con_ripiego, decision2, esegui_adk, senza_segreti, uso_vertex_abilitato
+from tests.test_agente import OBS
 
 # find_spec solleva un errore se manca anche il pacchetto "google"
 _ADK_DISPONIBILE = bool(importlib.util.find_spec("google")) and bool(importlib.util.find_spec("google.adk"))
@@ -204,7 +203,7 @@ class TestSegreti(unittest.TestCase):
     def test_gli_errori_non_mostrano_le_chiavi(self):
         with mock.patch.dict("os.environ", {"GOOGLE_APPLICATION_CREDENTIALS": "segreto-finto",
                                             "GEMINI_API_KEY": "chiave-finta"}):
-            testo = profili.senza_segreti(OSError("segreto-finto e chiave-finta"))
+            testo = senza_segreti(OSError("segreto-finto e chiave-finta"))
         self.assertNotIn("segreto-finto", testo)
         self.assertNotIn("chiave-finta", testo)
 

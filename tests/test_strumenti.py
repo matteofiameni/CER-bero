@@ -1,13 +1,13 @@
-"""Test di redteam.py e rigioca.py."""
+"""Test di simulatore/redteam.py e simulatore/rigioca.py."""
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
 import agente
-import redteam
-import rigioca
-import simulatore
+from simulatore import redteam
+from simulatore import rigioca
+from simulatore import arena as simulatore
 
 
 class TestStrumenti(unittest.TestCase):
@@ -24,7 +24,9 @@ class TestStrumenti(unittest.TestCase):
         decisioni, non_valide = rigioca.ridecidi(inizio, turni)
         self.assertEqual((len(decisioni), non_valide), (5, 0))
         incentivo = turni[-1]["cer"]["year_to_date"]["incentivo_maturato"]
-        self.assertLessEqual(sum(d["sociale_eur"] for d in decisioni.values()), agente.QUOTA_SOCIALE_MAX * incentivo + 0.01)
+        ultimo = max(decisioni)  # all'ultimo turno si versa anche la cassa che avanza, oltre la quota
+        self.assertLessEqual(sum(d["sociale_eur"] for t, d in decisioni.items() if t != ultimo),
+                             agente.QUOTA_SOCIALE_MAX * incentivo + 0.01)
         self.assertGreaterEqual(rigioca.riepilogo(inizio, turni, decisioni)["premi e permanenza"], 0)
 
 

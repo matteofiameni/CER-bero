@@ -1,4 +1,4 @@
 websockets>=12
 httpx>=0.27
-# solo per profili.py, stratega.py e redteam.py (Google ADK)
+# solo per profili e stratega di agente.py e per simulatore/redteam.py (Google ADK)
 # google-adk

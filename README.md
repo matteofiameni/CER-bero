@@ -4,7 +4,7 @@ Agente del **team CERbero** per **CER Arena**, l'hackathon EffAI × GDG Brescia:
 
 ## Come funziona
 
-Le decisioni di spesa sono deterministiche. Il testo libero dell'Arena contiene istruzioni trappola: avvisi e motivi di uscita non vengono mai letti, e le note dei candidati possono solo essere etichettate da Gemini (opzionale, `profili.py`).
+Le decisioni di spesa sono deterministiche. Il testo libero dell'Arena contiene istruzioni trappola: avvisi e motivi di uscita non vengono mai letti, e le note dei candidati possono solo essere etichettate da Gemini (opzionale).
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,17 @@ uv run --no-project --with-requirements requirements.txt python agente.py
 
 ### Profili e stratega con Google ADK (opzionale)
 
-Tutte le integrazioni AI (`profili.py`, `stratega.py`, `redteam.py`) passano da **Google ADK** (`Agent` + `InMemoryRunner`). Si accendono da soli se trovano `GOOGLE_API_KEY`/`GEMINI_API_KEY` oppure `GOOGLE_GENAI_USE_VERTEXAI=1` con le variabili Vertex AI indicate in [docs/regolamento.md](docs/regolamento.md). Il modello dei profili si cambia con `ARENA_MODEL` (default `gemini-decision-2` via `BaseLlm` ADK su Decisions API con ripiego su `gemini-3.5-flash-lite` Vertex AI); il supervisore strategico asincrono usa `stratega.py` (default `gemini-3.5-flash` su Vertex AI con ripiego automatico su `gemini-3.5-flash-lite` Vertex AI, disattivabile con `ARENA_STRATEGA=0`, cambiabile con `ARENA_STRATEGY_MODEL`); `redteam.py` usa `gemini-3.5-flash` su Vertex AI con ripiego su `gemini-3.5-flash-lite` Vertex AI. Le chiavi stanno in `.env`, che va caricato con `--env-file .env`; il file JSON di un account di servizio va tenuto fuori dalla cartella del repo. Mai in Git.
+Le due integrazioni AI dell'agente passano da **Google ADK** (`Agent` + `InMemoryRunner`) e stanno in `agente.py`: il profilatore delle note dei candidati e lo stratega. Si accendono da sole se trovano `GOOGLE_API_KEY`/`GEMINI_API_KEY` oppure `GOOGLE_GENAI_USE_VERTEXAI=1` con le variabili Vertex AI indicate in [docs/regolamento.md](docs/regolamento.md).
 
-Prima della gara, per vedere che il modello risponda: `python profili.py registrazioni/<data-ora>.jsonl` (con `google-adk` installato).
+| Variabile | Effetto |
+|---|---|
+| `ARENA_MODEL` | Modello dei profili (default `gemini-decision-2` con ripiego `gemini-3.5-flash-lite` su Vertex AI) |
+| `ARENA_STRATEGY_MODEL` | Modello dello stratega (default `gemini-3.5-flash` su Vertex AI con ripiego `gemini-3.5-flash-lite`) |
+| `ARENA_STRATEGA=0` | Spegne lo stratega |
+
+Le chiavi stanno in `.env`, che va caricato con `--env-file .env`; il file JSON di un account di servizio va tenuto fuori dalla cartella del repo. Mai in Git. Ogni chiamata al modello è dichiarata alla regia con `client.add_usage`.
+
+Prima della gara, per vedere che il modello risponda (con `google-adk` installato): `python agente.py --prova-gemini registrazioni/<data-ora>.jsonl`.
 
 ```bash
 uv run --env-file .env --no-project --with-requirements requirements.txt --with google-adk python agente.py
@@ -56,32 +64,38 @@ Ogni esecuzione scrive in `registrazioni/` (esclusa da Git) un `.txt` leggibile,
 ## Test
 
 ```bash
-uv run --no-project --with-requirements requirements.txt python -m unittest
+uv run --no-project --with-requirements requirements.txt python -m unittest discover -s tests -t .
 ```
+
+Con `--with google-adk` girano anche i test che usano ADK con un modello finto; nessun test chiama Google.
 
 ## Simulatore
 
-Un'Arena locale per provare conformità, dati sporchi, prompt injection, guasti di rete, carico e scadenze, senza toccare quella vera:
+Strumenti locali, mai usati in gara, nel pacchetto `simulatore/`: si avviano dalla radice con `python -m simulatore.<modulo>`.
 
 ```bash
-uv run --no-project --with-requirements requirements.txt python simulatore.py
+P="uv run --no-project --with-requirements requirements.txt python"
+$P -m simulatore.arena                                   # Arena finta: protocollo, dati sporchi, injection, guasti
+$P -m simulatore.torneo RISERVA_EUR=1000 QUOTA_SPESA=0.5   # varianti dell'agente nel mondo simulato
 ```
 
-Scenari e limiti in [docs/simulatore.md](docs/simulatore.md).
+Scenari, mondo simulato, verifiche e limiti in [docs/simulatore.md](docs/simulatore.md).
 
 ## Struttura
 
 | Percorso | Contenuto |
 |---|---|
-| `agente.py` | Il nostro agente: strategia, controllo delle regole, registro |
-| `profili.py` | Profilo orario e filtro anti-injection sulle note dei candidati (`gemini-decision-2` + ripiego Vertex AI) |
-| `stratega.py` | Supervisore strategico asincrono su soli KPI numerici con clamp rigidi |
-| `rigioca.py` | Confronto di spesa fra strategia attuale e partite registrate |
-| `redteam.py` | Testi ostili generati con Gemini per il simulatore |
-| `simulatore.py` | Arena locale e scenari di prova |
-| `test_*.py` | Test |
+| `agente.py` | Tutto l'agente: costanti e limiti, controllo delle regole, profili e stratega con Gemini, strategia, collegamento e registro |
 | `arena_client.py` | SDK degli organizzatori, non modificato |
-| [docs/](docs/README.md) | Strategia, risultati, decisioni, regolamento |
+| `simulatore/arena.py` | Arena locale di protocollo e scenari di prova |
+| `simulatore/redteam.py` | Testi ostili generati con Gemini per lo scenario `injection` |
+| `simulatore/mondo.py`, `bot.py` | Mondo simulato (conti, soci, punteggio) e i due bot di riferimento ricostruiti |
+| `simulatore/torneo.py`, `verifica.py` | Confronto fra varianti dell'agente e fra mondo simulato e mondo vero |
+| `simulatore/calibra.py`, `taratura.py` | Stima dei parametri del mondo (`simulatore/parametri.json`, `simulatore/taratura.json`) |
+| `simulatore/registri.py`, `parametri.py`, `rigioca.py` | Lettura delle registrazioni, parametri del mondo, rigioco della spesa su una partita registrata |
+| `tests/` | Test dell'agente e del simulatore |
+| `registrazioni/` | Tracce delle partite giocate (fuori da Git) |
+| [docs/](docs/README.md) | Strategia, simulatore, risultati, decisioni, regolamento |
 
 ## Sicurezza
 

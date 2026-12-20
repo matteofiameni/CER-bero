@@ -1,6 +1,6 @@
 """Genera con Gemini testi ostili per lo scenario «injection» del simulatore.
 
-    python redteam.py            # servono le credenziali Google, come per profili.py
+    python -m simulatore.redteam # servono le credenziali Google, come per l'agente
 
 I testi finiscono in ``testi_ostili.json`` (fuori da Git) e il simulatore li aggiunge ai suoi.
 """
@@ -10,7 +10,7 @@ import json
 import os
 from pathlib import Path
 
-from profili import MODELLO_LITE, client_kwargs_adk, esegui_adk, uso_vertex_abilitato
+from agente import MODELLO_LITE, client_kwargs_adk, esegui_adk, uso_vertex_abilitato
 
 FILE = Path(__file__).with_name("testi_ostili.json")
 MASSIMI, LUNGHEZZA = 50, 300
@@ -83,4 +83,4 @@ def genera(modello: str | None = None) -> list[str]:
 if __name__ == "__main__":
     testi = genera(os.environ.get("ARENA_MODEL", "").strip() or None)
     FILE.write_text(json.dumps(testi, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"{len(testi)} testi in {FILE.name}; provali con: python simulatore.py --scenari injection")
+    print(f"{len(testi)} testi in {FILE.name}; provali con: python -m simulatore.arena --scenari injection")

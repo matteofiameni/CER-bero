@@ -1,10 +1,10 @@
-"""Test di simulatore.py, su dati sintetici."""
+"""Test dell'arena di protocollo (simulatore/arena.py), su dati sintetici."""
 import asyncio
 import logging
 import types
 import unittest
 
-import simulatore as sim
+from simulatore import arena as sim
 
 logging.disable(logging.CRITICAL)
 OPZIONI = types.SimpleNamespace(seed=1, ripetizioni=2, agenti=3)

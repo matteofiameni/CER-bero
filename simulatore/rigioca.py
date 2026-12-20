@@ -1,6 +1,6 @@
 """Rigioca una partita registrata con la strategia di oggi e la confronta con le decisioni di allora.
 
-    python rigioca.py registrazioni/<data-ora>.jsonl
+    python -m simulatore.rigioca registrazioni/<data-ora>.jsonl
 
 Soci e consumi restano quelli registrati: misura quanto si spenderebbe, non come reagirebbero
 i soci né il punteggio (i bot di riferimento dell'Arena non sono noti).
@@ -85,6 +85,6 @@ def main(percorso: str) -> None:
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        raise SystemExit("uso: python rigioca.py registrazioni/<data-ora>.jsonl [...]")
+        raise SystemExit("uso: python -m simulatore.rigioca registrazioni/<data-ora>.jsonl [...]")
     for percorso in sys.argv[1:]:
         main(percorso)

@@ -1,0 +1,25 @@
+{
+ "uscite": {
+  "senza_premi": 0.0,
+  "insoddisfazione": 0.0,
+  "offerta_migliore": 0.04
+ },
+ "ingressi": {
+  "spontanei": 0.06
+ },
+ "fonti_taratura": {
+  "bersagli": {
+   "passivi": 39.0,
+   "ragionevoli": 115.0,
+   "noi": 105.0
+  },
+  "ottenuti": {
+   "passivi": 41,
+   "ragionevoli": 97,
+   "noi": 113
+  },
+  "scarto_log2": 0.036,
+  "combinazioni": 54,
+  "semi": 4
+ }
+}
