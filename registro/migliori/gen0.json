@@ -1,0 +1,79 @@
+{
+ "nome": "manopole",
+ "robusto": 2.857953780883242,
+ "genoma": {
+  "manopole": {
+   "m_min": 0.3,
+   "m_min_ricca": 0.26,
+   "m_min_emerg": 0.44,
+   "cassa_ricca": 2500.0,
+   "imm_notte": 0.093,
+   "imm_imp_notte": 0.05,
+   "imm_ni_cap": 0.58,
+   "pre_ni_cap": 0.46,
+   "sur_imm_ni": 0.014,
+   "sur_pre_ni": 0.062,
+   "sur_imm_imp": 0.016,
+   "sur_pre_imp": 0.052,
+   "def_imm_ni": 0.085,
+   "def_pre_ni_f3": 0.052,
+   "def_pre_ni": 0.012,
+   "def_imm_imp": 0.045,
+   "def_pre_imp_f3": 0.042,
+   "def_pre_imp": 0.008,
+   "imm_imp_cap": 0.056,
+   "pre_imp_cap": 0.06,
+   "difesa_produttori": true,
+   "budget_premi_frac": 0.45,
+   "cap_imprese_frac": 0.5,
+   "soglia_55": 0.55,
+   "perm_ni": 1.0,
+   "perm_imp": 0.6,
+   "offerte_max": 26,
+   "offerte_max_fine": 22,
+   "quota_liberi": 0.62,
+   "bonus_liberi": [
+    16.0,
+    19.0,
+    22.0
+   ],
+   "bonus_poach": [
+    18.0,
+    28.0,
+    40.0
+   ],
+   "gate_fido": 1600.0,
+   "prog_fine": 0.78,
+   "puntata0": 1.75,
+   "puntata_max": 3.8,
+   "puntata_min": 1.45,
+   "campagne_max_tipi": 3,
+   "contatti_min": 10,
+   "soc_min": 0.055,
+   "soc_a": 0.11,
+   "soc_b": 0.23,
+   "soc_burst": [
+    260.0,
+    400.0
+   ],
+   "soc_fine": [
+    [
+     450.0,
+     0.48,
+     0.55
+    ],
+    [
+     650.0,
+     0.36,
+     0.44
+    ],
+    [
+     950.0,
+     0.26,
+     0.32
+    ]
+   ],
+   "soc_tetto_annuo": 0.32
+  }
+ }
+}

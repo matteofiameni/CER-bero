@@ -1,0 +1,46 @@
+{
+ "nome": "evo-12183e7c7f",
+ "train": 0.8676462783621968,
+ "validazione": 0.8510334919638607,
+ "genoma": {
+  "listino": {
+   "tipo": "bilanciamento",
+   "alfa": 0.3388055600878655,
+   "gamma": 0.6827725830460701,
+   "base": 0.008818023851819946,
+   "f_impresa": 0.8852113492413753,
+   "mod": {
+    "budget": 0.6841167475106447,
+    "smorza": null,
+    "stagionale": false
+   }
+  },
+  "permanenza": {
+   "tipo": "proporzionale",
+   "k": 0.07700635143694486
+  },
+  "reclutamento": {
+   "campagne": null,
+   "offerte": {
+    "max": 15,
+    "beta": 0.403992718903081,
+    "bonus_min": 40.0,
+    "bonus_max": 169.8838211304933,
+    "origine": "rivali",
+    "soglia": 37.37005941123907,
+    "quota": 0.7456588133337024
+   }
+  },
+  "sociale": {
+   "tipo": "massimo",
+   "k": 0.17182189722567284,
+   "ultimi": 3,
+   "riserva": 506.1665515334274,
+   "quota": 0.68421643295078
+  },
+  "riserva": {
+   "cassa_min": 1429.6903089860466,
+   "usa_fido": 0.0
+  }
+ }
+}

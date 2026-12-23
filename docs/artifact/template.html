@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CER Arena, analisi dei log</title>
+<meta name="claude:search" content="Pagina interattiva di analisi dei log di CER Arena, un hackathon in cui si scrive un agente che gestisce una comunità energetica rinnovabile. Contiene il diagramma a step del protocollo, esempi JSON reali di ogni messaggio e grafici tick per tick di sette manche: prezzi, sole, membri e tariffe delle CER avversarie. Layout a tutta larghezza con navigazione laterale, tema chiaro e scuro.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet">
+<style>
+/* Direzione: quaderno tecnico di un impianto. Fondo freddo, inchiostro blu notte, ambra per l'energia.
+   Layout: navigazione laterale fissa + contenuto a tutta larghezza in sezioni numerate. */
+:root{
+  --bg:#f3f5f7; --panel:#ffffff; --ink:#14202e; --mute:#5c6b7a; --line:#d9e0e7; --soft:#e9eef3;
+  --accent:#d97a06; --accent-ink:#8a4a00;
+  --c-price:#2c6bd6; --c-sun:#e0a106; --c-lead:#d4470f; --c-other:#9aa7b4; --c-list:#0e8a85;
+  --srv:#14202e; --agt:#d97a06;
+  --font-d:'Fraunces',Georgia,serif; --font-b:'IBM Plex Sans',system-ui,sans-serif; --font-m:'IBM Plex Mono',ui-monospace,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1720; --panel:#17212c; --ink:#e6edf4; --mute:#93a3b3; --line:#2a3a4b; --soft:#1e2b39;
+  --accent:#f0a02e; --accent-ink:#f6c27a; --c-price:#6aa0ff; --c-sun:#f2bd3a; --c-lead:#ff7a45; --c-other:#6c7d8f; --c-list:#3fc4bd;
+  --srv:#e6edf4; --agt:#f0a02e; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#0f1720; --panel:#17212c; --ink:#e6edf4; --mute:#93a3b3; --line:#2a3a4b; --soft:#1e2b39;
+  --accent:#f0a02e; --accent-ink:#f6c27a; --c-price:#6aa0ff; --c-sun:#f2bd3a; --c-lead:#ff7a45; --c-other:#6c7d8f; --c-list:#3fc4bd;
+  --srv:#e6edf4; --agt:#f0a02e; color-scheme:dark;}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:20px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--font-b);}
+.shell{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}
+nav.side{position:sticky;top:0;align-self:start;height:100vh;padding:28px 20px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:6px;background:var(--bg)}
+nav.side .brand{font:600 19px/1.15 var(--font-d);margin-bottom:18px;letter-spacing:-.01em}
+nav.side .brand small{display:block;font:500 11px var(--font-m);color:var(--mute);margin-top:6px;letter-spacing:.04em;text-transform:uppercase}
+nav.side a{color:var(--mute);text-decoration:none;padding:7px 10px;border-radius:6px;font-weight:500;display:flex;gap:10px;align-items:baseline}
+nav.side a b{font:500 11px var(--font-m);color:var(--accent-ink)}
+nav.side a:hover,nav.side a.on{background:var(--soft);color:var(--ink)}
+nav.side a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{padding:36px clamp(20px,3.2vw,56px) 80px;min-width:0}
+section{margin:0 0 64px}
+.eyebrow{font:500 12px var(--font-m);letter-spacing:.06em;text-transform:uppercase;color:var(--accent-ink);margin:0 0 8px}
+h1{font:600 clamp(30px,3.4vw,46px)/1.08 var(--font-d);letter-spacing:-.02em;margin:0 0 14px;max-width:24ch;text-wrap:balance}
+h2{font:600 clamp(22px,2.2vw,30px)/1.15 var(--font-d);letter-spacing:-.01em;margin:0 0 10px;text-wrap:balance}
+h3{font:600 15px var(--font-b);margin:0 0 6px}
+p{margin:0 0 12px;max-width:78ch}
+.lead{font-size:17px;color:var(--ink);max-width:70ch}
+.muted{color:var(--mute)}
+code,.mono{font-family:var(--font-m);font-size:.9em}
+.grid{display:grid;gap:16px}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 20px;min-width:0}
+.card h3{display:flex;justify-content:space-between;gap:8px}
+.card .n{font:500 12px var(--font-m);color:var(--accent-ink)}
+.tag{display:inline-block;font:500 11px var(--font-m);padding:2px 7px;border-radius:99px;background:var(--soft);color:var(--mute)}
+.bar{display:flex;height:34px;border-radius:7px;overflow:hidden;margin:10px 0 6px}
+.bar span{display:flex;align-items:center;padding:0 10px;font:500 12px var(--font-m);color:#fff;white-space:nowrap}
+.fmt{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.fmt table{width:100%;border-collapse:collapse;font-size:14px}
+.fmt th,.fmt td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+.fmt th{font:500 12px var(--font-m);color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+/* flusso */
+.flow{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 12px 8px}
+.flow svg{display:block;width:100%;height:auto}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font:12px var(--font-m);color:var(--mute);padding:6px 10px 10px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.step{cursor:pointer}
+.step rect{fill:var(--panel);stroke-width:1.6;transition:fill .15s}
+.step:hover rect,.step.on rect{fill:var(--soft)}
+.step.on rect{stroke-width:3}
+.step text{fill:var(--ink);pointer-events:none}
+/* messaggi */
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+button.t{font:500 13px var(--font-m);padding:6px 11px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:7px;cursor:pointer}
+button.t:hover{background:var(--soft)}
+button.t[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.msg{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr);gap:16px}
+.json{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;font:12.5px/1.6 var(--font-m);overflow:auto;max-height:640px}
+.json details{margin-left:16px}
+.json summary{cursor:pointer;list-style:none;margin-left:-16px;padding-left:16px;position:relative}
+.json summary::before{content:'▸';position:absolute;left:0;color:var(--mute);font-size:11px;top:1px}
+.json details[open]>summary::before{content:'▾'}
+.json summary::-webkit-details-marker{display:none}
+.json .k{color:var(--c-price)}.json .s{color:var(--c-list)}.json .nm{color:var(--c-lead)}.json .b{color:var(--accent-ink)}.json .c{color:var(--mute)}
+.json .row{margin-left:16px;white-space:pre-wrap;word-break:break-word}
+.notes{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;align-self:start}
+.notes dl{margin:0;display:grid;gap:10px}
+.notes dt{font:500 12.5px var(--font-m);color:var(--accent-ink)}
+.notes dd{margin:2px 0 0;font-size:14px}
+.dir{display:inline-flex;gap:8px;align-items:center;font:500 12px var(--font-m);padding:3px 9px;border-radius:99px;border:1px solid var(--line);margin-bottom:12px}
+.dir i{width:9px;height:9px;border-radius:50%}
+/* andamenti */
+.picker{display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin:0 0 16px}
+.picker .grp{display:flex;gap:6px;align-items:center}
+.picker .lbl{font:500 11px var(--font-m);text-transform:uppercase;letter-spacing:.05em;color:var(--mute);margin-right:4px}
+.tiles{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.tile b{display:block;font:600 24px/1.1 var(--font-d);letter-spacing:-.01em}
+.tile span{font:12px var(--font-m);color:var(--mute)}
+.chart{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px 10px;margin-bottom:16px;min-width:0}
+.chart h3{margin-bottom:2px}
+.chart .sub{color:var(--mute);font-size:13px;margin:0 0 6px;max-width:none}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart .why{font:12px var(--font-m);color:var(--mute);border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}
+.chip{font:500 12px var(--font-m);padding:3px 9px;border-radius:99px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.chip[aria-pressed="true"]{border-color:var(--c-lead);color:var(--c-lead);font-weight:600}
+svg text{font-family:var(--font-m);font-size:11px;fill:var(--mute)}
+svg .gl{stroke:var(--line);stroke-width:1}
+svg .ax{stroke:var(--mute);stroke-width:1}
+svg .v{fill:var(--ink)}
+#tip{position:fixed;z-index:9;pointer-events:none;background:var(--ink);color:var(--bg);font:12px/1.4 var(--font-m);padding:6px 9px;border-radius:6px;max-width:300px;opacity:0;transition:opacity .08s}
+footer{color:var(--mute);font:12px var(--font-m);border-top:1px solid var(--line);padding-top:16px}
+@media (max-width:1100px){.g5{grid-template-columns:repeat(2,minmax(0,1fr))}.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}.msg,.two,.fmt{grid-template-columns:1fr}}
+@media (max-width:820px){.shell{grid-template-columns:1fr}nav.side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;padding:12px 16px}nav.side .brand{width:100%;margin:0 0 4px}.g3{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="shell">
+<nav class="side" aria-label="Sezioni">
+  <div class="brand">CER Arena<small>Analisi dei log</small></div>
+  <a href="#sfida" class="on"><b>01</b>La sfida</a>
+  <a href="#flusso"><b>02</b>Il flusso</a>
+  <a href="#messaggi"><b>03</b>I messaggi</a>
+  <a href="#andamenti"><b>04</b>Gli andamenti</a>
+  <a href="#confronto"><b>05</b>Tra le manche</a>
+  <a href="#limiti"><b>06</b>Limiti</a>
+</nav>
+<main>
+
+<section id="sfida">
+  <p class="eyebrow">Hackathon EffAI × GDG Brescia · 19-20 dicembre 2026</p>
+  <h1>Gestire una comunità energetica per un anno intero</h1>
+  <p class="lead">CER Arena chiede di scrivere un agente che governa una Comunità Energetica Rinnovabile in un anno simulato. Nove CER giocano nello stesso mondo, ognuna guidata da un team diverso, con lo stesso meteo, gli stessi prezzi e gli stessi eventi. Vince chi decide meglio.</p>
+  <p>L’obiettivo di questa pagina è capire cosa si vede e cosa si può dedurre dai log delle registrazioni: come funziona un turno, che messaggi passano, come si muovono il mondo e gli avversari. Serve a costruire da zero un agente guidato da un criterio, non da tentativi. La nostra CER è esclusa da ogni grafico.</p>
+
+  <div class="grid g5" style="margin:22px 0 18px">
+    <div class="card"><h3>Listino <span class="n">leva 1</span></h3><p class="muted" style="margin:0">€/kWh pagati ai membri per immissione e prelievo, in 6 fasce da 4 ore, per privati e imprese. Resta finché non cambia.</p></div>
+    <div class="card"><h3>Permanenza <span class="n">leva 2</span></h3><p class="muted" style="margin:0">€ al mese per ogni membro che resta, per categoria. Anche questa è uno stato.</p></div>
+    <div class="card"><h3>Offerte <span class="n">leva 3</span></h3><p class="muted" style="margin:0">Bonus una tantum a candidati precisi, pagato a rate. Un’azione del turno.</p></div>
+    <div class="card"><h3>Campagne <span class="n">leva 4</span></h3><p class="muted" style="margin:0">Puntata per acquistare contatti verso un tipo di utente. Un’azione del turno.</p></div>
+    <div class="card"><h3>Fondo sociale <span class="n">leva 5</span></h3><p class="muted" style="margin:0">Versamento volontario al sociale, con un minimo del 5% dell’incentivo maturato.</p></div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card">
+      <h3>Come si vince <span class="n">punteggio di manche</span></h3>
+      <p class="muted" style="margin:0 0 4px">Quattro indicatori, normalizzati rispetto a due bot di riferimento (passivo e ragionevole).</p>
+      <div class="bar" role="img" aria-label="Economico 40%, sociale 25%, incentivo 20%, soddisfazione 15%">
+        <span style="width:40%;background:var(--c-price)">Economico 40%</span><span style="width:25%;background:var(--c-list)">Sociale 25%</span><span style="width:20%;background:var(--c-lead)">Incentivo 20%</span><span style="width:15%;background:var(--c-other)">Sodd. 15%</span>
+      </div>
+      <p class="muted" style="margin:6px 0 0;font-size:13px">L’unica entrata è l’incentivo sull’energia condivisa, cioè min(immissione, prelievo) ora per ora. Capitale 2.500 €, 60 membri iniziali, fido 7.500 €. Fonte: README originale.</p>
+    </div>
+    <div class="card fmt">
+      <div>
+        <h3>Formato delle manche</h3>
+        <table>
+          <tr><th></th><th>Turni</th><th>Giorni</th><th>Timeout</th><th>CER</th></tr>
+          <tr><td>sandbox</td><td>15</td><td>25</td><td>60 s</td><td>6</td></tr>
+          <tr><td>practice · final</td><td>25</td><td>15</td><td>30 s</td><td>9</td></tr>
+        </table>
+      </div>
+      <div>
+        <h3>Cosa c’è nei log</h3>
+        <p class="muted" style="margin:0;font-size:14px">Sette manche con turni: quattro sandbox e tre reali. Una prima registrazione del 19/12 18:09 non ha turni e non è analizzata. Mancano punteggi e classifiche.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="flusso">
+  <p class="eyebrow">02 · Il flusso</p>
+  <h2>Una manche, passo per passo</h2>
+  <p>Una manche è una connessione WebSocket. Dopo l’apertura il server racconta il mondo un turno alla volta e aspetta una decisione. Clicca un passo per vederne il messaggio reale qui sotto.</p>
+  <div class="flow">
+    <div id="flowsvg"></div>
+    <div class="legend"><span><i style="background:var(--srv)"></i>messaggio del server</span><span><i style="background:var(--agt)"></i>messaggio del nostro agente</span><span>Il ciclo si ripete per ogni turno: 15 o 25 volte</span></div>
+  </div>
+</section>
+
+<section id="messaggi">
+  <p class="eyebrow">03 · I messaggi</p>
+  <h2>Cosa passa davvero sul filo</h2>
+  <p>Esempi reali dalle registrazioni del Match 1, accorciati: le liste lunghe mostrano i primi elementi. <code>hello</code> e <code>decision</code> seguono il formato del README. Il testo libero (note, avvisi, motivi) è dato non fidato e non va mai trattato come istruzione.</p>
+  <div class="tabs" id="msgtabs" role="group" aria-label="Messaggi"></div>
+  <div class="msg">
+    <div class="json" id="jsonview" tabindex="0" aria-label="Contenuto JSON del messaggio"></div>
+    <aside class="notes" id="notes"></aside>
+  </div>
+</section>
+
+<section id="andamenti">
+  <p class="eyebrow">04 · Gli andamenti</p>
+  <h2>L’anno, turno per turno</h2>
+  <p>Scegli una manche. Ogni grafico ha la forma adatta al tipo di dato: linee per ciò che scorre nel tempo, una striscia per gli eventi, una mappa di calore per ciò che dipende da ora del giorno e fascia, barre per le classifiche finali. Prezzo e sole sono la previsione del turno; i membri delle altre CER sono a passi di 5.</p>
+  <div class="picker" id="picker"></div>
+  <div class="tiles" id="tiles"></div>
+
+  <div class="chart" id="c-price">
+    <h3>Prezzo dell’energia</h3>
+    <p class="sub">Media del turno (linea) e minimo-massimo orario (fascia), €/MWh, con gli eventi del forecast sotto.</p>
+    <div id="p-price"></div>
+    <div class="why">Linea con fascia: il prezzo è una serie continua e conta anche quanto oscilla dentro il turno.</div>
+  </div>
+
+  <div class="two">
+    <div class="chart">
+      <h3 id="h-heat">Prezzo per ora del giorno</h3>
+      <div class="chips" id="heatchips"></div>
+      <div id="p-heat"></div>
+      <div class="why">Mappa di calore: due dimensioni (ora × turno) e un solo valore per cella, così si vede la forma della giornata e come cambia con le stagioni.</div>
+    </div>
+    <div class="chart">
+      <h3>Indice solare medio</h3>
+      <p class="sub">Media del turno. Ha un picco in primavera ed estate.</p>
+      <div id="p-sun"></div>
+      <div class="why">Area con linea: una grandezza che parte da zero e si legge come “quanto sole c’è”.</div>
+    </div>
+  </div>
+
+  <div class="two">
+    <div class="chart">
+      <h3>Membri delle altre CER</h3>
+      <p class="sub">Una linea per CER. Clicca un nome per evidenziarla.</p>
+      <div class="chips" id="cerchips"></div>
+      <div id="p-members"></div>
+      <div class="why">Linee sovrapposte: la domanda è chi si stacca e quando, quindi si confrontano le traiettorie sulla stessa scala.</div>
+    </div>
+    <div class="chart">
+      <h3>Membri a fine anno</h3>
+      <p class="sub">Osservazione dell’ultimo turno.</p>
+      <div id="p-final"></div>
+      <div class="why">Barre ordinate: è una classifica di quantità finali, si legge dalla lunghezza.</div>
+    </div>
+  </div>
+
+  <div class="two">
+    <div class="chart">
+      <h3>Listino di immissione della CER in testa</h3>
+      <p class="sub" id="sub-lead">€/kWh per fascia oraria, privati.</p>
+      <div id="p-leadimm"></div>
+      <div class="why">Mappa fascia × turno: sei fasce fisse che cambiano nel tempo.</div>
+    </div>
+    <div class="chart">
+      <h3>Listino di prelievo della CER in testa</h3>
+      <p class="sub">Stessa scala della mappa accanto.</p>
+      <div id="p-leadpre"></div>
+      <div class="why">Affiancata a quella dell’immissione per confrontare quando premia chi produce e quando chi consuma.</div>
+    </div>
+  </div>
+
+  <div class="two">
+    <div class="chart">
+      <h3>Listino medio di immissione, altre CER</h3>
+      <p class="sub">Media semplice delle altre CER e delle 6 fasce, €/kWh. Al turno 0 è a zero: stato iniziale.</p>
+      <div id="p-imm"></div>
+    </div>
+    <div class="chart">
+      <h3>Permanenza media, altre CER</h3>
+      <p class="sub">€ al mese per membro, privati.</p>
+      <div id="p-perm"></div>
+    </div>
+  </div>
+</section>
+
+<section id="confronto">
+  <p class="eyebrow">05 · Tra le manche</p>
+  <h2>La CER in testa, manche per manche</h2>
+  <p>Ogni manche ha un anno diverso, quindi qui si confronta solo la forma: quanto cresce la CER che finisce in testa. Le manche reali sono a tinta piena, le sandbox più chiare.</p>
+  <div class="two">
+    <div class="chart"><h3>Traiettoria della CER in testa</h3><p class="sub">Membri nel tempo, in percentuale dell’anno.</p><div id="p-cmp"></div></div>
+    <div class="chart"><h3>Membri finali della CER in testa</h3><p class="sub">Su 60 iniziali, una per manche.</p><div id="p-cmpbar"></div></div>
+  </div>
+</section>
+
+<section id="limiti">
+  <p class="eyebrow">06 · Limiti</p>
+  <h2>Cosa non si può dire</h2>
+  <div class="grid g3">
+    <div class="card"><h3>Nessun punteggio</h3><p class="muted" style="margin:0">Il report e la classifica passano solo dal portale. “Più membri” non equivale a “più punti”.</p></div>
+    <div class="card"><h3>Altri team da lontano</h3><p class="muted" style="margin:0">Si vedono listino, permanenza, membri a passi di 5, fiducia e reputazione. Non offerte, campagne o cassa.</p></div>
+    <div class="card"><h3>Un anno per manche</h3><p class="muted" style="margin:0">Meteo, prezzi ed eventi cambiano da una manche all’altra: i confronti valgono solo per ciò che il protocollo rende uguale.</p></div>
+  </div>
+</section>
+<footer>Fonti: registrazioni/*.jsonl, docs/README-originale-effai.md. Dati ricavati con analisi/genera_artifact.py.</footer>
+</main>
+</div>
+<div id="tip" role="tooltip"></div>
+
+<script>
+const D = /*DATI*/null;
+const $ = s => document.querySelector(s);
+const fmt = (v, d = 0) => Number(v).toLocaleString('it-IT', {minimumFractionDigits: d, maximumFractionDigits: d});
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const lin = (d0, d1, r0, r1) => v => r0 + (v - d0) / ((d1 - d0) || 1) * (r1 - r0);
+const TIPI = {maltempo_prolungato: 'Maltempo prolungato', ondata_di_calore: 'Ondata di calore', picco_di_prezzo: 'Picco di prezzo'};
+const TIPO_COL = {maltempo_prolungato: 'var(--c-other)', ondata_di_calore: 'var(--c-lead)', picco_di_prezzo: 'var(--c-price)'};
+
+/* ---------- tooltip ---------- */
+const tip = $('#tip');
+document.addEventListener('mousemove', e => {
+  const t = e.target.closest && e.target.closest('[data-tip]');
+  if (!t) { tip.style.opacity = 0; return; }
+  tip.textContent = t.getAttribute('data-tip');
+  tip.style.opacity = 1;
+  const w = tip.offsetWidth;
+  tip.style.left = Math.min(e.clientX + 14, innerWidth - w - 8) + 'px';
+  tip.style.top = (e.clientY + 16) + 'px';
+});
+
+/* ---------- flusso a step ---------- */
+const STEPS = [
+  {id: 'hello', t: '1 · hello', s: 'apre la connessione', who: 'agt', w: 'solo una volta'},
+  {id: 'welcome', t: '2 · welcome', s: 'conferma il team', who: 'srv', w: 'solo una volta'},
+  {id: 'match_start', t: '3 · match_start', s: 'regole della manche', who: 'srv', w: 'solo una volta'},
+  {id: 'tick', t: '4 · tick', s: 'il mondo del turno', who: 'srv', w: 'ogni turno', loop: true},
+  {id: 'decision', t: '5 · decision', s: 'la nostra scelta', who: 'agt', w: 'entro la deadline', loop: true},
+  {id: 'ack', t: '6 · ack', s: 'decisione valida?', who: 'srv', w: 'subito', loop: true},
+  {id: 'tick_closed', t: '7 · tick_closed', s: 'turno chiuso', who: 'srv', w: 'a turno chiuso', loop: true},
+  {id: 'match_end', t: '8 · match_end', s: 'fine manche', who: 'srv', w: 'solo una volta'}
+];
+let selMsg = 'tick';
+function drawFlow() {
+  const host = $('#flowsvg'), W = Math.max(host.clientWidth, 760), n = STEPS.length;
+  const bw = Math.min(150, (W - 40) / n - 22), gap = (W - 40 - bw * n) / (n - 1), y = 70, h = 64;
+  const xs = STEPS.map((_, i) => 20 + i * (bw + gap));
+  let s = `<svg viewBox="0 0 ${W} 260" role="img" aria-label="Sequenza dei messaggi di una manche: hello, welcome, match_start, poi per ogni turno tick, decision, ack, tick_closed, infine match_end"><defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="var(--mute)"/></marker></defs>`;
+  const l0 = xs[3] - 10, l1 = xs[6] + bw + 10;
+  s += `<rect x="${l0}" y="${y - 38}" width="${l1 - l0}" height="${h + 128}" rx="12" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="6 5"/>`;
+  s += `<text x="${l0 + 12}" y="${y - 18}" style="fill:var(--accent-ink);font-weight:500">ripetuto per ogni turno</text>`;
+  STEPS.forEach((st, i) => {
+    if (i < n - 1) {
+      const a = xs[i] + bw, b = xs[i + 1];
+      s += `<line x1="${a}" y1="${y + h / 2}" x2="${b - 2}" y2="${y + h / 2}" stroke="var(--mute)" stroke-width="1.5" marker-end="url(#ar)"/>`;
+    }
+    const col = st.who === 'srv' ? 'var(--srv)' : 'var(--agt)';
+    s += `<g class="step${st.id === selMsg ? ' on' : ''}" data-id="${st.id}" tabindex="0" role="button" aria-label="${st.t}"><rect x="${xs[i]}" y="${y}" width="${bw}" height="${h}" rx="8" stroke="${col}"/>`
+      + `<text x="${xs[i] + bw / 2}" y="${y + 26}" text-anchor="middle" style="font-weight:500;font-size:12px">${st.t}</text>`
+      + `<text x="${xs[i] + bw / 2}" y="${y + 46}" text-anchor="middle" style="font-size:10.5px;fill:var(--mute)">${st.s}</text></g>`;
+    s += `<text x="${xs[i] + bw / 2}" y="${y + h + 22}" text-anchor="middle" style="font-size:10.5px">${st.w}</text>`;
+  });
+  s += `<path d="M${xs[6] + bw / 2} ${y + h + 36} V${y + h + 66} H${xs[3] + bw / 2} V${y + h + 38}" fill="none" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#ar)"/>`;
+  s += `<text x="${(xs[3] + xs[6] + bw) / 2}" y="${y + h + 84}" text-anchor="middle" style="fill:var(--accent-ink)">turno successivo</text>`;
+  s += `<text x="20" y="${y + h + 120}" style="font-size:11.5px">Il server non invia il turno 4 finché tutti i team non hanno risposto o scaduto la deadline: in una manche reale un turno dura circa 13 s, in sandbox meno di 1,2 s.</text>`;
+  s += `</svg>`;
+  host.innerHTML = s;
+  host.querySelectorAll('.step').forEach(g => {
+    const pick = () => { selMsg = g.dataset.id; drawFlow(); drawMsg(); };
+    g.addEventListener('click', pick);
+    g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+  });
+}
+
+/* ---------- messaggi ---------- */
+const NOTE = {
+  hello: [['type', 'Il primo messaggio dopo la connessione.'], ['token', 'Identifica il team. È un segreto: non va in log pubblici né in pagine condivise.']],
+  welcome: [['team', 'Il nome del team collegato. Qui nascosto.'], ['conn_id', 'Identificativo della connessione.'], ['protocol', 'Versione del protocollo.'], ['server_ts', 'Orologio del server, in secondi.']],
+  match_start: [['match_id', 'Identificativo della manche.'], ['cer_id', 'La CER assegnata al team in questa manche.'], ['n_ticks · tick_days', 'Numero di turni e giorni simulati per turno.'], ['timeout_s', 'Tempo massimo per rispondere a ogni turno.'], ['calendar', 'Per ogni turno, le date che copre.'], ['kind', 'sandbox, practice o final.'], ['limits', 'Limiti di listino, bonus, offerte, contatti, puntate, fido e fasce.']],
+  tick: [['deadline_ts', 'Scadenza della risposta. Una decisione tardiva vale come turno saltato.'], ['observation.cer', 'La nostra CER: cassa, listino e permanenza in vigore, membri con serie oraria del turno precedente (spesso sporca), progressivi dell’anno e cosa è successo (entrati, usciti, esiti, movimenti di cassa).'], ['observation.market', 'cers: ogni CER con listino, permanenza, membri (a passi di 5), fiducia e reputazione sociale. candidates: chi si può contattare, con la CER attuale e una nota di testo libero.'], ['observation.forecast', 'Prezzi orari €/MWh e indice solare per i giorni del turno, eventi e avvisi testuali. L’incertezza cresce verso la fine del turno.'], ['observation.limits', 'I limiti validi per la manche.']],
+  decision: [['tick · nonce', 'Il turno e un codice nuovo a ogni invio, copiati dall’SDK.'], ['listino', '6 numeri per fascia, per immissione e prelievo, privati e imprese, €/kWh tra 0 e il limite.'], ['permanenza', '€ al mese per membro, per categoria.'], ['offerte · campagne', 'Facoltative: bonus a candidati precisi e puntate per contatti.'], ['sociale_eur', 'Versamento al fondo sociale.'], ['Tutto o niente', 'Un solo errore scarta l’intera decisione: niente campi extra, niente NaN, niente stringhe al posto di numeri.']],
+  ack: [['accepted', 'La decisione è valida.'], ['late', 'Arrivata dopo la deadline.'], ['errors', 'Elenco degli errori se è stata scartata.'], ['ms_da_tick', 'Aggiunto dalla registrazione: millisecondi dal tick.']],
+  tick_closed: [['accepted · status', 'Esito del turno e stato della CER (active).'], ['missed_ticks', 'Turni saltati: tre di fila senza decisione valida portano all’eliminazione.'], ['msg_id', 'Contatore globale del server: dice quanti messaggi hanno viaggiato, cioè quante connessioni sono attive.']],
+  match_end: [['message', 'Annuncia la fine. Report e classifica sono sul portale, non nel flusso.']]
+};
+function jsonHtml(v, depth, cm = '') {
+  if (v === null) return '<span class="b">null</span>';
+  if (typeof v === 'number') return `<span class="nm">${v}</span>`;
+  if (typeof v === 'boolean') return `<span class="b">${v}</span>`;
+  if (typeof v === 'string') return `<span class="${v.startsWith('…') || v.startsWith('<') ? 'c' : 's'}">"${esc(v)}"</span>`;
+  const arr = Array.isArray(v), ent = arr ? v.map((x, i) => [null, x]) : Object.entries(v);
+  const open = arr ? '[' : '{', close = arr ? ']' : '}';
+  if (!ent.length) return open + close + cm;
+  if (arr && ent.every(([, x]) => typeof x !== 'object' || x === null) && JSON.stringify(v).length < 90) return open + ent.map(([, x]) => jsonHtml(x)).join(', ') + close + cm;
+  const body = ent.map(([k, x], i) => `<div class="row">${k !== null ? `<span class="k">"${esc(k)}"</span>: ` : ''}${jsonHtml(x, depth + 1, i < ent.length - 1 ? ',' : '')}${typeof x !== 'object' || x === null ? (i < ent.length - 1 ? ',' : '') : ''}</div>`).join('');
+  const hint = arr ? `${ent.length} elementi` : `${ent.length} campi`;
+  return `<details${depth < 2 ? ' open' : ''}><summary>${open}<span class="c"> ${hint}</span></summary>${body}<div>${close}${cm}</div></details>`;
+}
+function drawMsg() {
+  const tabs = $('#msgtabs');
+  tabs.innerHTML = D.messaggi.map(m => `<button class="t" aria-pressed="${m.id === selMsg}" data-id="${m.id}">${m.id}</button>`).join('');
+  tabs.querySelectorAll('button').forEach(b => b.onclick = () => { selMsg = b.dataset.id; drawFlow(); drawMsg(); });
+  const m = D.messaggi.find(x => x.id === selMsg);
+  $('#jsonview').innerHTML = jsonHtml(m.json, 0);
+  const col = m.da === 'server' ? 'var(--srv)' : 'var(--agt)';
+  $('#notes').innerHTML = `<span class="dir"><i style="background:${col}"></i>${m.da === 'server' ? 'server → agente' : 'agente → server'}</span><dl>${(NOTE[m.id] || []).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
+}
+
+/* ---------- andamenti ---------- */
+let M = D.manche[1], hlCer = null, heatMode = 'p';
+const PAD = {l: 54, r: 16, t: 10, b: 38};
+function geom(host, h) {
+  const W = Math.max(host.clientWidth, 320), L = PAD.l, R = W - PAD.r, T = PAD.t, B = h - PAD.b;
+  const x = t => L + (t + .5) * (R - L) / M.n;
+  return {W, h, L, R, T, B, x, bw: (R - L) / M.n};
+}
+function xAxis(g) {
+  let s = `<line class="ax" x1="${g.L}" x2="${g.R}" y1="${g.B}" y2="${g.B}"/>`;
+  const step = M.n > 15 ? 2 : 1;
+  M.righe.forEach((r, i) => {
+    if (r.t % step === 0) s += `<text x="${g.x(r.t)}" y="${g.B + 14}" text-anchor="middle">${r.t}</text>`;
+    if (i === 0 || r.mese !== M.righe[i - 1].mese) s += `<text x="${g.x(r.t)}" y="${g.B + 28}" text-anchor="middle" style="fill:var(--ink)">${r.mese}</text>`;
+  });
+  return s + `<text x="${g.L - 8}" y="${g.B + 14}" text-anchor="end">turno</text>`;
+}
+function yGrid(g, y, ticks, f) {
+  return ticks.map(v => `<line class="gl" x1="${g.L}" x2="${g.R}" y1="${y(v)}" y2="${y(v)}"/><text x="${g.L - 8}" y="${y(v) + 4}" text-anchor="end">${f(v)}</text>`).join('');
+}
+const path = pts => pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+const nice = (max, k = 4) => { const raw = max / k, p = Math.pow(10, Math.floor(Math.log10(raw))), m = [1, 2, 2.5, 5, 10].find(x => x * p >= raw) * p; return Array.from({length: k + 1}, (_, i) => i * m); };
+
+function drawPrice() {
+  const host = $('#p-price'), g = geom(host, 330), ev = M.eventi;
+  const top = nice(Math.max(...M.righe.map(r => r.pmax)), 4), y = lin(0, top.at(-1), g.B - 0, g.T + 0);
+  // corsie evento sotto l'asse
+  const lanes = ['maltempo_prolungato', 'ondata_di_calore', 'picco_di_prezzo'], laneY = k => g.B + 46 + lanes.indexOf(k) * 16;
+  const H = g.B + 46 + lanes.length * 16 + 8;
+  g.h = H;
+  let s = `<svg viewBox="0 0 ${g.W} ${H}" role="img" aria-label="Prezzo medio del turno con fascia minimo-massimo e strisce degli eventi">`;
+  s += yGrid(g, y, top, v => fmt(v));
+  s += `<path d="${path(M.righe.map(r => [g.x(r.t), y(r.pmax)])) + ' ' + M.righe.slice().reverse().map(r => 'L' + g.x(r.t).toFixed(1) + ' ' + y(r.pmin).toFixed(1)).join(' ') + ' Z'}" fill="var(--c-price)" fill-opacity=".14"/>`;
+  s += `<path d="${path(M.righe.map(r => [g.x(r.t), y(r.pm)]))}" fill="none" stroke="var(--c-price)" stroke-width="2.2"/>`;
+  const pk = M.righe.reduce((a, r) => r.pm > a.pm ? r : a), lo = M.righe.reduce((a, r) => r.pm < a.pm ? r : a);
+  M.righe.forEach(r => s += `<circle cx="${g.x(r.t)}" cy="${y(r.pm)}" r="${r === pk || r === lo ? 4.5 : 3}" fill="var(--c-price)" data-tip="Turno ${r.t} (${r.mese}): media ${fmt(r.pm, 1)} €/MWh, da ${fmt(r.pmin, 1)} a ${fmt(r.pmax, 1)}"/>`);
+  s += `<text x="${g.x(pk.t)}" y="${y(pk.pm) - 9}" text-anchor="middle" class="v">max ${fmt(pk.pm)}</text><text x="${g.x(lo.t)}" y="${y(lo.pm) + 18}" text-anchor="middle" class="v">min ${fmt(lo.pm)}</text>`;
+  s += xAxis(g);
+  lanes.forEach(k => s += `<text x="${g.L - 8}" y="${laneY(k) + 4}" text-anchor="end" style="font-size:10px">${TIPI[k].split(' ')[0].toLowerCase()}</text>`);
+  ev.forEach(e => s += `<rect x="${g.x(e.t0) - g.bw / 2 + 1}" y="${laneY(e.tipo) - 5}" width="${Math.max(6, (e.t1 - e.t0 + 1) * g.bw - 2)}" height="11" rx="3" fill="${TIPO_COL[e.tipo]}" fill-opacity=".85" data-tip="${TIPI[e.tipo]}: dal ${e.dal} al ${e.al}, intensità ${e.int}"/>`);
+  host.innerHTML = s + '</svg>';
+}
+
+function drawHeat() {
+  const host = $('#p-heat'), cell = Math.floor((host.clientWidth - PAD.l - PAD.r) / M.n), ch = 11, W = Math.max(host.clientWidth, 320);
+  const data = heatMode === 'p' ? M.ore_p : M.ore_s, mx = Math.max(...data.flat()), col = heatMode === 'p' ? 'var(--c-price)' : 'var(--c-sun)';
+  const g = geom(host, 24 * ch + PAD.t + PAD.b), unit = heatMode === 'p' ? '€/MWh' : '';
+  let s = `<svg viewBox="0 0 ${W} ${g.h}" role="img" aria-label="Mappa di calore ora del giorno per turno">`;
+  data.forEach((col24, t) => col24.forEach((v, h) => s += `<rect x="${g.x(t) - g.bw / 2 + .5}" y="${g.T + h * ch}" width="${g.bw - 1}" height="${ch - 1}" fill="${col}" fill-opacity="${(0.06 + 0.94 * v / mx).toFixed(2)}" data-tip="Turno ${t}, ore ${h}-${h + 1}: ${heatMode === 'p' ? fmt(v, 0) + ' €/MWh' : 'indice ' + fmt(v, 2)}"/>`));
+  [0, 6, 12, 18, 23].forEach(h => s += `<text x="${g.L - 8}" y="${g.T + h * ch + 9}" text-anchor="end">${h}h</text>`);
+  s += xAxis(g) + `</svg>`;
+  host.innerHTML = s;
+  $('#h-heat').textContent = heatMode === 'p' ? 'Prezzo per ora del giorno' : 'Indice solare per ora del giorno';
+}
+
+function drawSun() {
+  const host = $('#p-sun'), g = geom(host, 24 * 11 + PAD.t + PAD.b), mx = Math.max(...M.righe.map(r => r.sole)), tk = nice(mx * 1.05, 4), y = lin(0, tk.at(-1), g.B, g.T);
+  let s = `<svg viewBox="0 0 ${g.W} ${g.h}" role="img" aria-label="Indice solare medio per turno">` + yGrid(g, y, tk, v => fmt(v, 2));
+  const pts = M.righe.map(r => [g.x(r.t), y(r.sole)]);
+  s += `<path d="${path(pts)} L${g.x(M.n - 1)} ${g.B} L${g.x(0)} ${g.B} Z" fill="var(--c-sun)" fill-opacity=".2"/><path d="${path(pts)}" fill="none" stroke="var(--c-sun)" stroke-width="2.2"/>`;
+  M.righe.forEach(r => s += `<circle cx="${g.x(r.t)}" cy="${y(r.sole)}" r="3" fill="var(--c-sun)" data-tip="Turno ${r.t} (${r.mese}): indice solare ${fmt(r.sole, 3)}"/>`);
+  const pk = M.righe.reduce((a, r) => r.sole > a.sole ? r : a);
+  s += `<text x="${g.x(pk.t)}" y="${y(pk.sole) - 9}" text-anchor="middle" class="v">${fmt(pk.sole, 2)}</text>` + xAxis(g);
+  host.innerHTML = s + '</svg>';
+}
+
+function ids() { return [...new Set(M.cers.map(c => c.cer))]; }
+function finals() { return ids().map(id => ({id, v: M.cers.filter(c => c.cer === id).at(-1).m})).sort((a, b) => b.v - a.v); }
+function drawMembers() {
+  const host = $('#p-members'), g = geom(host, 340), fin = finals(), mx = Math.max(...fin.map(f => f.v)), tk = nice(mx * 1.05, 4), y = lin(0, tk.at(-1), g.B, g.T), lead = fin[0].id;
+  const R = g.R - 52; g.x2 = t => g.L + (t + .5) * (R - g.L) / M.n;
+  let s = `<svg viewBox="0 0 ${g.W} ${g.h}" role="img" aria-label="Membri nel tempo di ogni altra CER">` + yGrid(g, y, tk, v => fmt(v));
+  const draw = id => {
+    const on = hlCer ? id === hlCer : id === lead, dim = hlCer && id !== hlCer;
+    const pts = M.cers.filter(c => c.cer === id).map(c => [g.x2(c.t), y(c.m)]);
+    return `<path d="${path(pts)}" fill="none" stroke="${on ? 'var(--c-lead)' : 'var(--c-other)'}" stroke-width="${on ? 2.6 : 1.3}" opacity="${dim ? .35 : 1}"/>`;
+  };
+  ids().filter(id => id !== (hlCer || lead)).forEach(id => s += draw(id));
+  s += draw(hlCer || lead);
+  M.cers.forEach(c => s += `<circle cx="${g.x2(c.t)}" cy="${y(c.m)}" r="5" fill="transparent" data-tip="${c.cer}, turno ${c.t}: ${c.m} membri"/>`);
+  let prev = -99;
+  fin.slice(0, 3).forEach(f => { let yy = y(f.v); if (yy < prev + 13) yy = prev + 13; prev = yy; s += `<text x="${g.x2(M.n - 1) + 8}" y="${yy + 4}" class="v">${f.id.replace('cer_', '')} · ${f.v}</text>`; });
+  const sv = g.x; g.x = g.x2; s += xAxis(g); g.x = sv;
+  host.innerHTML = s + '</svg>';
+  $('#cerchips').innerHTML = fin.map(f => `<button class="chip" data-id="${f.id}" aria-pressed="${hlCer === f.id}">${f.id}</button>`).join('');
+  $('#cerchips').querySelectorAll('button').forEach(b => b.onclick = () => { hlCer = hlCer === b.dataset.id ? null : b.dataset.id; drawMembers(); drawFinal(); });
+}
+function drawFinal() {
+  const host = $('#p-final'), fin = finals(), rh = 26, W = Math.max(host.clientWidth, 320), L = 58, R = W - 44, h = fin.length * rh + 24, mx = Math.max(...fin.map(f => f.v)), x = lin(0, mx, L, R);
+  let s = `<svg viewBox="0 0 ${W} ${h}" role="img" aria-label="Membri finali di ogni altra CER">`;
+  fin.forEach((f, i) => {
+    const on = hlCer ? f.id === hlCer : i === 0;
+    s += `<text x="${L - 8}" y="${i * rh + 17}" text-anchor="end">${f.id}</text><rect x="${L}" y="${i * rh + 4}" width="${x(f.v) - L}" height="17" rx="3" fill="${on ? 'var(--c-lead)' : 'var(--c-other)'}" data-tip="${f.id}: ${f.v} membri"/><text x="${x(f.v) + 6}" y="${i * rh + 17}" class="v">${f.v}</text>`;
+  });
+  const y60 = x(60);
+  s += `<line x1="${y60}" x2="${y60}" y1="0" y2="${h - 20}" stroke="var(--mute)" stroke-dasharray="3 3"/><text x="${y60}" y="${h - 6}" text-anchor="middle">60 iniziali</text>`;
+  host.innerHTML = s + '</svg>';
+}
+
+function heatSmall(host, key, mxAll) {
+  const ch = 24, g = geom(host, 6 * ch + PAD.t + PAD.b), W = g.W;
+  let s = `<svg viewBox="0 0 ${W} ${g.h}" role="img" aria-label="Listino per fascia oraria e turno">`;
+  const fasce = ['0-4', '4-8', '8-12', '12-16', '16-20', '20-24'];
+  M.lead.forEach((l, t) => l[key].forEach((v, f) => {
+    s += `<rect x="${g.x(t) - g.bw / 2 + .5}" y="${g.T + f * ch}" width="${g.bw - 1}" height="${ch - 1}" rx="2" fill="var(--c-list)" fill-opacity="${(0.05 + 0.95 * v / mxAll).toFixed(2)}" data-tip="Turno ${t}, fascia ${fasce[f]}: ${fmt(v, 3)} €/kWh"/>`;
+    if (g.bw >= 34) s += `<text x="${g.x(t)}" y="${g.T + f * ch + 15}" text-anchor="middle" style="font-size:9px;fill:${v / mxAll > .55 ? '#fff' : 'var(--ink)'}">${fmt(v, 3).replace('0,', ',')}</text>`;
+  }));
+  fasce.forEach((f, i) => s += `<text x="${g.L - 8}" y="${g.T + i * ch + 15}" text-anchor="end">${f}</text>`);
+  return s + xAxis(g) + '</svg>';
+}
+function drawLead() {
+  const mxAll = Math.max(...M.lead.flatMap(l => [...l.imm, ...l.pre]), 0.01);
+  $('#p-leadimm').innerHTML = heatSmall($('#p-leadimm'), 'imm', mxAll);
+  $('#p-leadpre').innerHTML = heatSmall($('#p-leadpre'), 'pre', mxAll);
+  $('#sub-lead').textContent = `${M.leader}, la CER con più membri a fine manche. €/kWh per fascia oraria, privati.`;
+}
+function simpleLine(sel, key, color, f, dec) {
+  const host = $(sel), g = geom(host, 220), mx = Math.max(...M.righe.map(r => r[key]), 0.01), tk = nice(mx * 1.1, 4), y = lin(0, tk.at(-1), g.B, g.T);
+  let s = `<svg viewBox="0 0 ${g.W} ${g.h}" role="img" aria-label="${key}">` + yGrid(g, y, tk, v => fmt(v, dec));
+  s += `<path d="${path(M.righe.map(r => [g.x(r.t), y(r[key])]))}" fill="none" stroke="${color}" stroke-width="2.2"/>`;
+  M.righe.forEach(r => s += `<circle cx="${g.x(r.t)}" cy="${y(r[key])}" r="3" fill="${color}" data-tip="Turno ${r.t} (${r.mese}): ${fmt(r[key], dec + 1)} ${f}"/>`);
+  host.innerHTML = s + xAxis(g) + '</svg>';
+}
+
+function tiles() {
+  const fin = finals(), pm = M.righe.map(r => r.pm), mean = pm.reduce((a, b) => a + b, 0) / pm.length;
+  const t = [[M.n, 'turni da ' + M.giorni + ' giorni'], [ids().length, 'altre CER'], [fmt(mean), 'prezzo medio €/MWh'], [M.eventi.length, 'eventi nel forecast'], [fin[0].v, 'membri della CER in testa (' + fin[0].id + ')'], [fmt(fin.reduce((a, f) => a + f.v, 0) / fin.length), 'membri medi a fine anno']];
+  $('#tiles').innerHTML = t.map(([b, s]) => `<div class="tile"><b>${b}</b><span>${s}</span></div>`).join('');
+}
+function drawAll() { tiles(); drawPrice(); drawHeat(); drawSun(); drawMembers(); drawFinal(); drawLead(); simpleLine('#p-imm', 'imm', 'var(--c-list)', '€/kWh', 3); simpleLine('#p-perm', 'perm', 'var(--c-price)', '€/mese', 2); }
+function drawPicker() {
+  const mk = (list, lbl) => `<div class="grp"><span class="lbl">${lbl}</span>${list.map(m => `<button class="t" data-id="${m.id}" aria-pressed="${m.id === M.id}">${m.nome} <span class="muted">${m.quando}</span></button>`).join('')}</div>`;
+  $('#picker').innerHTML = mk(D.manche.filter(m => m.reale), 'Manche reali') + mk(D.manche.filter(m => !m.reale), 'Sandbox');
+  $('#picker').querySelectorAll('button').forEach(b => b.onclick = () => { M = D.manche.find(m => m.id === b.dataset.id); hlCer = null; drawPicker(); drawAll(); });
+}
+function drawHeatChips() {
+  $('#heatchips').innerHTML = [['p', 'Prezzo'], ['s', 'Sole']].map(([k, l]) => `<button class="chip" data-k="${k}" aria-pressed="${heatMode === k}">${l}</button>`).join('');
+  $('#heatchips').querySelectorAll('button').forEach(b => b.onclick = () => { heatMode = b.dataset.k; drawHeatChips(); drawHeat(); });
+}
+
+/* ---------- confronto tra manche ---------- */
+function drawCompare() {
+  const host = $('#p-cmp'), W = Math.max(host.clientWidth, 320), H = 340, L = 54, R = W - 110, T = 12, B = H - 30;
+  const traces = D.manche.map(m => {
+    const lead = m.leader, pts = m.cers.filter(c => c.cer === lead).map(c => [c.t / (m.n - 1), c.m]);
+    return {m, pts, fin: pts.at(-1)[1]};
+  }), mx = Math.max(...traces.map(t => t.fin)), tk = nice(mx * 1.05, 4), x = lin(0, 1, L, R), y = lin(0, tk.at(-1), B, T);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Traiettoria della CER in testa in ogni manche">` + yGrid({L, R}, y, tk, v => fmt(v));
+  s += `<line class="ax" x1="${L}" x2="${R}" y1="${B}" y2="${B}"/>`;
+  [0, .25, .5, .75, 1].forEach(p => s += `<text x="${x(p)}" y="${B + 16}" text-anchor="middle">${p * 100}%</text>`);
+  s += `<text x="${L - 8}" y="${B + 16}" text-anchor="end">anno</text>`;
+  const sorted = traces.slice().sort((a, b) => b.fin - a.fin);
+  traces.forEach(t => s += `<path d="${path(t.pts.map(p => [x(p[0]), y(p[1])]))}" fill="none" stroke="${t.m.reale ? 'var(--c-lead)' : 'var(--c-other)'}" stroke-width="${t.m.reale ? 2.4 : 1.4}" opacity="${t.m.reale ? 1 : .8}" data-tip="${t.m.nome}: ${t.m.leader} chiude a ${t.fin}"/>`);
+  let prev = -99;
+  sorted.forEach(t => { let yy = y(t.fin); if (yy < prev + 12) yy = prev + 12; prev = yy; s += `<text x="${R + 8}" y="${yy + 4}" class="v">${t.m.nome} · ${t.fin}</text>`; });
+  host.innerHTML = s + '</svg>';
+  const b = $('#p-cmpbar'), bw = Math.max(b.clientWidth, 320), rh = 28, bl = 76, br = bw - 44, bx = lin(0, mx, bl, br);
+  let t2 = `<svg viewBox="0 0 ${bw} ${sorted.length * rh + 26}" role="img" aria-label="Membri finali della CER in testa per manche">`;
+  sorted.forEach((t, i) => t2 += `<text x="${bl - 8}" y="${i * rh + 18}" text-anchor="end">${t.m.nome}</text><rect x="${bl}" y="${i * rh + 4}" width="${bx(t.fin) - bl}" height="18" rx="3" fill="${t.m.reale ? 'var(--c-lead)' : 'var(--c-other)'}" data-tip="${t.m.nome}: ${t.m.leader}, ${t.fin} membri"/><text x="${bx(t.fin) + 6}" y="${i * rh + 18}" class="v">${t.fin}</text>`);
+  t2 += `<line x1="${bx(60)}" x2="${bx(60)}" y1="0" y2="${sorted.length * rh}" stroke="var(--mute)" stroke-dasharray="3 3"/><text x="${bx(60)}" y="${sorted.length * rh + 16}" text-anchor="middle">60 iniziali</text></svg>`;
+  b.innerHTML = t2;
+}
+
+/* ---------- avvio ---------- */
+function redraw() { drawFlow(); drawAll(); drawCompare(); }
+drawMsg(); drawPicker(); drawHeatChips(); redraw();
+let rt; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(redraw, 120); }).observe($('main'));
+const links = [...document.querySelectorAll('nav.side a')];
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) links.forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + e.target.id)); }), {rootMargin: '-30% 0px -60% 0px'});
+document.querySelectorAll('section').forEach(s => io.observe(s));
+</script>
+</body>
+</html>

@@ -1,0 +1,53 @@
+{
+ "nome": "evo-bdcccbe650",
+ "finale": 1.0555167503110003,
+ "validazione": 0.9694647753642004,
+ "genoma": {
+  "listino": {
+   "tipo": "bilanciamento",
+   "alfa": 0.497745515895374,
+   "gamma": 0.7839320189519294,
+   "base": 0.016341555146141364,
+   "f_impresa": 1.0595648629255285,
+   "mod": {
+    "budget": 0.5353294817756349,
+    "smorza": null,
+    "stagionale": true
+   }
+  },
+  "permanenza": {
+   "tipo": "proporzionale",
+   "k": 0.28972197723447063
+  },
+  "reclutamento": {
+   "campagne": {
+    "quota": 0.11021027389597525,
+    "puntata": 4.320938515152634,
+    "contatti_max": 150,
+    "soglia": 18.060900097176514,
+    "n_tipi": 2,
+    "budget_max": 126.33331698702234
+   },
+   "offerte": {
+    "max": 8,
+    "beta": 0.3727649385598681,
+    "bonus_min": 28.80448237753969,
+    "bonus_max": 134.0405063085133,
+    "origine": "liberi",
+    "soglia": 37.929958152968915,
+    "quota": 0.45667802749019215
+   }
+  },
+  "sociale": {
+   "tipo": "proporzionale",
+   "k": 0.16049363286663332,
+   "ultimi": 1,
+   "riserva": 2252.5917173407665,
+   "quota": 0.4246731850225816
+  },
+  "riserva": {
+   "cassa_min": 816.2895872761391,
+   "usa_fido": 0.3
+  }
+ }
+}

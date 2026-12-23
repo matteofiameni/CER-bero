@@ -1,0 +1,21 @@
+{
+ "obiettivo": 0.7128,
+ "iterazioni": 300,
+ "fonte": "python3 -m cerarena.calibra",
+ "parametri": {
+  "peso_beneficio": 2.7321196931843965,
+  "peso_fiducia": 1.035985286543673,
+  "peso_reputazione": 1.4916825647988927,
+  "peso_bonus": 0.24263945397334927,
+  "soglia_ingresso": 2.5,
+  "rumore_scelta": 0.9003653727933447,
+  "margine_cambio": 0.2321207660591215,
+  "prob_confronto": 0.06512398104795274,
+  "trasloco": 0.00593353530576605,
+  "insoddisfazione": 0.03548638166342678,
+  "arrivi_organici": 0.05323326771068546,
+  "pool_scala": 3.868732030313096,
+  "soglia_pesante": 0.5805532743314433,
+  "pool_pesante": 1.304811498486205
+ }
+}

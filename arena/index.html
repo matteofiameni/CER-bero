@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>CER Arena · replay</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#0e1621;--pan:#16212f;--pan2:#1c2a3b;--line:#2a3b50;--txt:#e8eef5;--dim:#8fa3b8;--oro:#f2c14e;--ok:#4cc38a;--ko:#ef6461;--az:#5aa9e6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;display:flex;flex-direction:column;height:100vh;overflow:hidden}
+header{display:flex;align-items:center;gap:18px;padding:10px 18px;background:var(--pan);border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{font-size:18px;margin:0;font-weight:650;letter-spacing:.2px}
+.sub{color:var(--dim);font-size:13px}
+.pill{background:var(--pan2);border:1px solid var(--line);border-radius:999px;padding:3px 12px;font-size:13px;white-space:nowrap}
+.pill b{color:var(--oro)}
+.ev{border-radius:999px;padding:3px 12px;font-size:13px;font-weight:600}
+.ev.maltempo_prolungato{background:#3a4656;color:#cfd8e3}.ev.ondata_di_calore{background:#5b3417;color:#ffb066}.ev.picco_di_prezzo{background:#5a1f26;color:#ff8d95}
+main{flex:1;display:grid;grid-template-columns:minmax(520px,1.35fr) minmax(420px,1fr);gap:12px;padding:12px;min-height:0}
+.box{background:var(--pan);border:1px solid var(--line);border-radius:12px;min-height:0;display:flex;flex-direction:column}
+.box h2{margin:0;padding:10px 14px 6px;font-size:13px;letter-spacing:.8px;text-transform:uppercase;color:var(--dim);font-weight:650}
+#arena{flex:1;min-height:0;width:100%}
+.col{display:flex;flex-direction:column;gap:12px;min-height:0}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-weight:600;color:var(--dim);text-align:right;padding:4px 8px;font-size:12px}
+th:first-child,td:first-child{text-align:left}
+td{padding:5px 8px;text-align:right;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+tr{cursor:pointer}tr.sel{background:var(--pan2)}tr.noi td:first-child{color:var(--oro);font-weight:700}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px}
+.tabs{display:flex;gap:6px;padding:0 14px 6px}
+.tabs button{background:var(--pan2);color:var(--dim);border:1px solid var(--line);border-radius:8px;padding:3px 11px;font-size:13px;cursor:pointer}
+.tabs button.on{color:var(--txt);border-color:var(--az)}
+#grafico{flex:1;min-height:150px}
+footer{display:flex;align-items:center;gap:14px;padding:10px 18px;background:var(--pan);border-top:1px solid var(--line)}
+button.c{background:var(--az);color:#06121f;border:0;border-radius:8px;padding:6px 16px;font-weight:700;font-size:14px;cursor:pointer}
+input[type=range]{accent-color:var(--az)}
+#giorno{flex:1}
+select{background:var(--pan2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:4px 8px}
+.det{padding:4px 14px 12px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.det div{background:var(--pan2);border-radius:8px;padding:6px 10px}
+.det span{display:block;color:var(--dim);font-size:12px}.det b{font-size:16px}
+text{font-family:inherit}
+</style>
+</head>
+<body>
+<header>
+  <h1>CER Arena</h1><span class="pill" id="pModo">replay</span>
+  <span class="pill" id="pData">—</span><span class="pill" id="pTurno">—</span><span class="pill" id="pMondo">—</span>
+  <span id="eventi" style="display:flex;gap:8px"></span>
+  <span class="sub" id="sub"></span>
+</header>
+<main>
+  <div class="box"><h2>Arena</h2><svg id="arena" viewBox="0 0 900 720" preserveAspectRatio="xMidYMid meet"></svg></div>
+  <div class="col">
+    <div class="box"><h2>Classifica in tempo reale</h2><div style="overflow:auto"><table id="tab"></table></div></div>
+    <div class="box" style="flex:1"><h2 id="tTitolo">Andamento</h2>
+      <div class="tabs" id="tabs"></div><svg id="grafico" viewBox="0 0 560 260" preserveAspectRatio="none"></svg>
+      <div class="det" id="det"></div></div>
+  </div>
+</main>
+<footer>
+  <button class="c" id="play">Avvia</button>
+  <input type="range" id="giorno" min="0" max="364.99" step="0.01" value="0">
+  <label class="sub">velocità <select id="vel"><option value="0.5">0,5 giorni/s · ciclo orario</option><option value="1">1 giorno/s · ciclo orario</option><option value="5" selected>5 giorni/s</option><option value="15">15 giorni/s</option><option value="45">45 giorni/s</option></select></label>
+  <span class="sub">spazio = avvia/ferma · clic su una CER per seguirla</span>
+</footer>
+<script src="replay.js" onerror="window.REPLAY=null"></script>
+<script>
+const LIVE = new URLSearchParams(location.search).get('live');
+function principale(R, live) {
+const M = R.meta, N = M.n_cer, T = R.turni;
+const COL = {passiva:'#8c99a8',prudente:'#5aa9e6',aggressiva:'#ef6461',sociale:'#4cc38a',reclutatrice:'#f19a3e',nostra:'#f2c14e',mista:'#b08cf0'};
+const colore = e => COL[e.split(' ')[0]] || COL.mista;
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, at = {}, par) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (par) par.appendChild(e); return e; };
+const $ = id => document.getElementById(id);
+const fm = (x, d = 0) => x.toLocaleString('it-IT', {minimumFractionDigits: d, maximumFractionDigits: d});
+const INIT = {membri: 60, cassa: 2500, fid: 0.5, rep: 0, inc: 0, sociale: 0, entrati: 0, usciti: 0};
+const NOMI_EV = {maltempo_prolungato: 'Maltempo', ondata_di_calore: 'Ondata di calore', picco_di_prezzo: 'Picco di prezzo'};
+let giorno = 0, play = false, sel = M.slot, metrica = 'membri', ultimo = performance.now(), dtFrame = 0.016;
+// Sicurezza visiva: nessun lampeggio. Il ciclo giorno/notte oltre 1 giorno/s non si anima (sarebbe oltre 1 Hz):
+// il cielo resta su un tono diurno e il colore cambia sempre con filtro passa-basso (costante ~0,8 s).
+const RIDOTTO = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const velocita = () => RIDOTTO ? Math.min(+$('vel').value, 1) : +$('vel').value;
+let skyC = null, pioggiaO = 0, caldoK = 0;
+const liscia = (att, tgt, tau) => att + (tgt - att) * (1 - Math.exp(-dtFrame / tau));
+
+// ---- arena: struttura fissa
+const svg = $('arena'); svg.innerHTML = '';
+const cielo = el('rect', {x: 0, y: 0, width: 900, height: 720, rx: 14}, svg);
+const pioggia = el('g', {opacity: 0}, svg);
+for (let i = 0; i < 60; i++) el('line', {x1: (i * 37) % 900, y1: (i * 91) % 720, x2: (i * 37) % 900 - 8, y2: ((i * 91) % 720) + 22, stroke: '#9ab', 'stroke-width': 1.4}, pioggia);
+const anello = el('circle', {cx: 450, cy: 360, r: 270, fill: 'none', stroke: '#ffffff18', 'stroke-width': 2, 'stroke-dasharray': '4 8'}, svg);
+const centro = el('g', {}, svg);
+const arco = el('path', {d: 'M 360 400 A 90 90 0 0 1 540 400', fill: 'none', stroke: '#ffffff30', 'stroke-width': 2}, centro);
+const sole = el('circle', {r: 15, fill: '#ffd24a'}, centro);
+const luna = el('circle', {r: 11, fill: '#dfe6f2'}, centro);
+const tOra = el('text', {x: 450, y: 352, 'text-anchor': 'middle', fill: '#e8eef5', 'font-size': 30, 'font-weight': 700}, centro);
+const tPrezzo = el('text', {x: 450, y: 432, 'text-anchor': 'middle', fill: '#e8eef5', 'font-size': 18}, centro);
+const tSole = el('text', {x: 450, y: 456, 'text-anchor': 'middle', fill: '#8fa3b8', 'font-size': 14}, centro);
+const nodi = [];
+for (let i = 0; i < N; i++) {
+  const a = -Math.PI / 2 + 2 * Math.PI * i / N, cx = 450 + 270 * Math.cos(a), cy = 360 + 270 * Math.sin(a);
+  const g = el('g', {style: 'cursor:pointer'}, svg); g.onclick = () => { sel = i; disegna(); };
+  const onda = el('circle', {cx, cy, r: 10, fill: 'none', stroke: colore(M.etichette[i]), 'stroke-width': 3, opacity: 0}, g);
+  const alone = el('circle', {cx, cy, r: 20, fill: 'none', stroke: '#f2c14e', 'stroke-width': 3, opacity: 0}, g);
+  const c = el('circle', {cx, cy, r: 20, fill: '#2a3b50', stroke: colore(M.etichette[i]), 'stroke-width': 5}, g);
+  const n = el('text', {x: cx, y: cy + 5, 'text-anchor': 'middle', fill: '#fff', 'font-size': 15, 'font-weight': 700}, g);
+  const lab = el('text', {x: cx, y: cy, 'text-anchor': 'middle', fill: '#e8eef5', 'font-size': 13}, g);
+  const flus = el('text', {x: cx, y: cy, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 700}, g);
+  nodi.push({a, cx, cy, onda, alone, c, n, lab, flus});
+}
+
+// ---- interpolazione dello stato
+function stato(i, g) {
+  const t = Math.min(24, Math.floor(g / 15)), f = t === 24 ? Math.min(1, (g - 360) / 5) : (g - t * 15) / 15;
+  const b = t === 0 ? INIT : T[t - 1].cers[i], e = T[t].cers[i], o = {};
+  for (const k of ['membri', 'cassa', 'fid', 'rep', 'inc', 'sociale']) o[k] = b[k] + (e[k] - b[k]) * f;
+  o.entrati = e.entrati; o.usciti = e.usciti; o.imm = e.imm; o.pre = e.pre; o.perm = e.perm; o.camp = e.camp; o.off = e.off; o.soc = e.soc; o.f = f; o.t = t;
+  return o;
+}
+const dataDi = g => { const d = new Date(Date.UTC(2027, 0, 1) + Math.floor(g) * 864e5); return d.toLocaleDateString('it-IT', {day: 'numeric', month: 'long', timeZone: 'UTC'}); };
+
+// ---- grafico
+const tabs = $('tabs'), GR = $('grafico');
+const METR = {membri: 'Membri', cassa: 'Cassa (€)', inc: 'Incentivo maturato (€)', sociale: 'Sociale versato (€)', fid: 'Fiducia'};
+for (const k in METR) { const b = document.createElement('button'); b.textContent = METR[k]; b.onclick = () => { metrica = k; disegna(); }; b.dataset.k = k; tabs.appendChild(b); }
+function grafico(g) {
+  GR.innerHTML = '';
+  const W = 560, H = 260, L = 46, B = 22, serie = [];
+  for (let i = 0; i < N; i++) serie.push([INIT[metrica], ...T.map(x => x.cers[i][metrica])]);
+  const tutti = serie.flat(), lo = Math.min(0, ...tutti), hi = Math.max(...tutti) || 1;
+  const X = k => L + (W - L - 8) * k / 25, Y = v => 8 + (H - B - 12) * (1 - (v - lo) / (hi - lo));
+  for (let s = 0; s <= 4; s++) { const v = lo + (hi - lo) * s / 4; el('line', {x1: L, x2: W - 8, y1: Y(v), y2: Y(v), stroke: '#2a3b50'}, GR); const t = el('text', {x: L - 5, y: Y(v) + 4, 'text-anchor': 'end', fill: '#8fa3b8', 'font-size': 11}, GR); t.textContent = fm(v, metrica === 'fid' ? 2 : 0); }
+  const ord = [...Array(N).keys()].sort((a, b) => (a === sel) - (b === sel) || (a === M.slot) - (b === M.slot));
+  for (const i of ord) el('polyline', {points: serie[i].map((v, k) => `${X(k)},${Y(v)}`).join(' '), fill: 'none', stroke: colore(M.etichette[i]), 'stroke-width': i === sel ? 3.5 : (i === M.slot ? 2.6 : 1.4), opacity: i === sel || i === M.slot ? 1 : .55}, GR);
+  const cur = X(g / 15 + 0.0); el('line', {x1: cur, x2: cur, y1: 6, y2: H - B, stroke: '#f2c14e', 'stroke-dasharray': '4 4'}, GR);
+  const x0 = el('text', {x: L, y: H - 5, fill: '#8fa3b8', 'font-size': 11}, GR); x0.textContent = 'gen'; const x1 = el('text', {x: W - 8, y: H - 5, 'text-anchor': 'end', fill: '#8fa3b8', 'font-size': 11}, GR); x1.textContent = 'dic';
+}
+
+// ---- disegno complessivo
+function disegna() {
+  const g = giorno, gi = Math.min(364, Math.floor(g)), ora = (g - Math.floor(g)) * 24;
+  const S = [...Array(N).keys()].map(i => stato(i, g));
+  const ev = R.mondo.eventi.filter(e => e.dal <= gi && gi <= e.al);
+  const sole_i = R.mondo.sole[gi][Math.floor(ora)], pr = R.mondo.prezzo[gi][Math.floor(ora)];
+  const brutto = ev.some(e => e.tipo === 'maltempo_prolungato'), caldo = ev.some(e => e.tipo === 'ondata_di_calore'), picco = ev.some(e => e.tipo === 'picco_di_prezzo');
+  const ciclo_orario = velocita() <= 1, oraV = ciclo_orario ? ora : 12;   // sopra 1 giorno/s il ciclo non si anima
+  const luce = Math.max(0.15, Math.sin((oraV - 6) / 12 * Math.PI)), notte = oraV < 6 || oraV > 18;
+  const mix = (a, b, k) => a.map((x, j) => Math.round(x + (b[j] - x) * k));
+  const tgt = mix([22, 32, 48], caldo ? [88, 56, 40] : brutto ? [58, 70, 86] : [38, 86, 128], luce);
+  skyC = skyC ? skyC.map((x, j) => liscia(x, tgt[j], 0.8)) : tgt;
+  cielo.setAttribute('fill', `rgb(${skyC.map(Math.round)})`);
+  pioggiaO = liscia(pioggiaO, brutto ? 0.5 : 0, 0.8); pioggia.setAttribute('opacity', pioggiaO);
+  const ang = Math.PI * ((oraV - 6) / 12), sx = 450 - 90 * Math.cos(ang), sy = 400 - 90 * Math.sin(ang);
+  sole.setAttribute('cx', sx); sole.setAttribute('cy', sy); sole.setAttribute('opacity', notte ? 0 : 1);
+  const la = Math.PI * (((oraV + 12) % 24 - 6) / 12); luna.setAttribute('cx', 450 - 90 * Math.cos(la)); luna.setAttribute('cy', 400 - 90 * Math.sin(la)); luna.setAttribute('opacity', notte ? 1 : 0);
+  tOra.textContent = ciclo_orario ? String(Math.floor(ora)).padStart(2, '0') + ':00' : dataDi(g); tPrezzo.textContent = fm(pr) + ' €/MWh'; tPrezzo.setAttribute('fill', picco ? '#ff8d95' : '#e8eef5');
+  tSole.textContent = 'irraggiamento ' + fm(sole_i * 100) + '%' + (brutto ? ' · maltempo' : '');
+  $('pData').innerHTML = '<b>' + dataDi(g) + '</b> · ' + String(Math.floor(ora)).padStart(2, '0') + ':00';
+  const t = S[0].t; $('pTurno').innerHTML = 'turno <b>' + (t + 1) + '</b> / 25';
+  $('pMondo').innerHTML = `${N} CER · seed ${M.seed} · ${M.variante}`;
+  $('eventi').innerHTML = ev.map(e => `<span class="ev ${e.tipo}">${NOMI_EV[e.tipo]} · fino al ${dataDi(e.al)}</span>`).join('');
+  const maxm = Math.max(...S.map(s => s.membri)), cmax = 20000;
+  S.forEach((s, i) => {
+    const n = nodi[i], r = 16 + 26 * Math.sqrt(s.membri / Math.max(maxm, 60));
+    const sano = Math.max(0, Math.min(1, (s.cassa + 7500) / 12500));
+    n.c.setAttribute('r', r); n.alone.setAttribute('r', r + 7); n.alone.setAttribute('opacity', i === sel ? 1 : 0);
+    n.c.setAttribute('fill', `rgb(${mix([120, 40, 48], [32, 110, 80], sano)})`);
+    n.n.textContent = Math.round(s.membri); n.n.setAttribute('y', n.cy + 5);
+    const dentro = 1, dy = (n.cy < 360 ? -1 : 1) * (r + 16);
+    n.lab.textContent = M.ids[i].replace('cer_', 'CER ') + (i === M.slot ? ' ★' : ''); n.lab.setAttribute('y', n.cy + dy);
+    n.flus.textContent = (velocita() <= 5 && s.f < 0.35) ? ((s.entrati ? '+' + s.entrati : '') + (s.usciti ? ' −' + s.usciti : '')) : ''; n.flus.setAttribute('y', n.cy + dy + (n.cy < 360 ? -16 : 16));
+    n.flus.setAttribute('fill', s.entrati >= s.usciti ? '#4cc38a' : '#ef6461');
+    const camp = velocita() <= 5 && s.camp > 0 && s.f < 0.5;
+    n.onda.setAttribute('opacity', camp ? 1 - s.f * 2 : 0); n.onda.setAttribute('r', r + s.f * 60);
+  });
+  // classifica
+  const ord = [...Array(N).keys()].sort((a, b) => S[b].inc - S[a].inc);
+  $('tab').innerHTML = '<tr><th>CER · strategia</th><th>membri</th><th>cassa €</th><th>incentivo €</th><th>sociale €</th></tr>' + ord.map(i =>
+    `<tr class="${i === sel ? 'sel' : ''} ${i === M.slot ? 'noi' : ''}" onclick="sel=${i};disegna()"><td><span class="dot" style="background:${colore(M.etichette[i])}"></span>${M.ids[i].replace('cer_', 'CER ')} · ${M.etichette[i]}</td><td>${fm(S[i].membri)}</td><td style="color:${S[i].cassa < 0 ? '#ef6461' : 'inherit'}">${fm(S[i].cassa)}</td><td>${fm(S[i].inc)}</td><td>${fm(S[i].sociale)}</td></tr>`).join('');
+  [...tabs.children].forEach(b => b.classList.toggle('on', b.dataset.k === metrica));
+  $('tTitolo').textContent = METR[metrica] + ' · tutte le CER (evidenziata: ' + M.ids[sel].replace('cer_', 'CER ') + ')';
+  grafico(g);
+  const s = S[sel];
+  $('det').innerHTML = [['Membri', fm(s.membri)], ['Cassa', fm(s.cassa) + ' €'], ['Fiducia', fm(s.fid, 2)], ['Reputazione sociale', fm(s.rep, 2)], ['Listino immissione', fm(s.imm * 1000) + ' €/MWh'], ['Listino prelievo', fm(s.pre * 1000) + ' €/MWh'], ['Permanenza', fm(s.perm) + ' €/mese'], ['Campagne · offerte', s.camp + ' · ' + s.off], ['Sociale nel turno', fm(s.soc) + ' €']].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
+  $('sub').textContent = M.etichette[sel] + (M.finali ? ' · finale: ' + fm(M.finali[sel].membri) + ' membri' : '');
+  $('giorno').value = g;
+}
+
+function ciclo(now) {
+  const dt = (now - ultimo) / 1000; ultimo = now; dtFrame = Math.min(dt, 0.1);
+  const lim = T.length >= 25 ? 364.99 : T.length * 15 - 0.01;
+  if (live && !T.length) { requestAnimationFrame(ciclo); return; }
+  if (play) { giorno += dt * velocita(); if (giorno >= lim) { giorno = lim; if (T.length >= 25) { play = false; $('play').textContent = 'Riavvia'; } } disegna(); }
+  $('giorno').max = lim; $('pModo').textContent = live ? (T.length >= 25 ? 'live · terminata' : 'live · turno ' + T.length + '/25') : 'replay';
+  requestAnimationFrame(ciclo);
+}
+$('play').onclick = () => { if (T.length >= 25 && giorno >= 364.9) giorno = 0; play = !play; $('play').textContent = play ? 'Ferma' : 'Avvia'; };
+$('vel').onchange = () => disegna();
+$('giorno').oninput = e => { giorno = +e.target.value; disegna(); };
+addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); $('play').click(); } });
+if (T.length) disegna(); requestAnimationFrame(ciclo);
+if (location.search.includes('auto') || live) $('play').click();
+}
+if (LIVE) {
+  const R = {meta: null, mondo: null, turni: []};
+  const es = new EventSource('/live?seed=' + LIVE + '&ritmo=' + (new URLSearchParams(location.search).get('ritmo') || '0.4'));
+  let partito = false;
+  es.addEventListener('meta', e => { Object.assign(R, JSON.parse(e.data)); });
+  es.addEventListener('turno', e => { R.turni.push(JSON.parse(e.data)); if (!partito) { partito = true; principale(R, true); } });
+  es.addEventListener('fine', e => { R.meta.finali = JSON.parse(e.data); es.close(); });
+  es.onerror = () => { if (!partito) document.getElementById('sub').textContent = 'server live non raggiunto: avvia python3 -m cerarena.live'; };
+} else principale(window.REPLAY, false);
+</script>
+</body>
+</html>

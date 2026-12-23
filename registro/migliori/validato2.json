@@ -1,0 +1,43 @@
+{
+ "nome": "casuale-g1-0",
+ "train": 0.8672604292915564,
+ "validazione": 0.8026854914634722,
+ "genoma": {
+  "listino": {
+   "tipo": "mercato",
+   "fattore": 1.00494132321217,
+   "pavimento": 0.008545491388617944,
+   "mod": {
+    "budget": 0.49068619357515025,
+    "smorza": null,
+    "stagionale": true
+   }
+  },
+  "permanenza": {
+   "tipo": "proporzionale",
+   "k": 0.1572351069732892
+  },
+  "reclutamento": {
+   "campagne": {
+    "quota": 0.06428824786621828,
+    "puntata": 1.52804199828687,
+    "contatti_max": 40,
+    "soglia": 0.9532294143417352,
+    "n_tipi": 3,
+    "budget_max": 234.8075586618789
+   },
+   "offerte": null
+  },
+  "sociale": {
+   "tipo": "proporzionale",
+   "k": 0.34210957101077044,
+   "ultimi": 3,
+   "riserva": 1868.087795291969,
+   "quota": 0.5431858158261484
+  },
+  "riserva": {
+   "cassa_min": 966.267353237206,
+   "usa_fido": 0.0
+  }
+ }
+}

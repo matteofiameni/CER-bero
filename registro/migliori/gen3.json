@@ -1,0 +1,79 @@
+{
+ "nome": "evo-f1204566bb",
+ "robusto": 3.029582329621854,
+ "genoma": {
+  "manopole": {
+   "m_min": 0.34579485195471177,
+   "m_min_ricca": 0.3277723351628487,
+   "m_min_emerg": 0.44,
+   "cassa_ricca": 2500.0,
+   "imm_notte": 0.09647036912309735,
+   "imm_imp_notte": 0.05,
+   "imm_ni_cap": 0.58,
+   "pre_ni_cap": 0.3624174777777647,
+   "sur_imm_ni": 0.016129335325270347,
+   "sur_pre_ni": 0.07810197892072201,
+   "sur_imm_imp": 0.015266978830628372,
+   "sur_pre_imp": 0.052884416139113946,
+   "def_imm_ni": 0.085,
+   "def_pre_ni_f3": 0.040287287151551235,
+   "def_pre_ni": 0.012,
+   "def_imm_imp": 0.045,
+   "def_pre_imp_f3": 0.032165083624720536,
+   "def_pre_imp": 0.005500502332530285,
+   "imm_imp_cap": 0.056,
+   "pre_imp_cap": 0.07602767462694159,
+   "difesa_produttori": true,
+   "budget_premi_frac": 0.605293160918554,
+   "cap_imprese_frac": 0.5,
+   "soglia_55": 0.55,
+   "perm_ni": 1.0372939443401878,
+   "perm_imp": 0.5692690747451018,
+   "offerte_max": 26,
+   "offerte_max_fine": 22,
+   "quota_liberi": 0.62,
+   "bonus_liberi": [
+    16.0,
+    19.0,
+    22.0
+   ],
+   "bonus_poach": [
+    18.0,
+    28.0,
+    40.0
+   ],
+   "gate_fido": 1600.0,
+   "prog_fine": 0.78,
+   "puntata0": 1.75,
+   "puntata_max": 3.8,
+   "puntata_min": 1.45,
+   "campagne_max_tipi": 3,
+   "contatti_min": 10,
+   "soc_min": 0.055,
+   "soc_a": 0.11,
+   "soc_b": 0.2987449415547898,
+   "soc_burst": [
+    327.2876916217374,
+    400.0
+   ],
+   "soc_fine": [
+    [
+     450.0,
+     0.48,
+     0.55
+    ],
+    [
+     875.5400993393185,
+     0.36,
+     0.44
+    ],
+    [
+     945.2539748258725,
+     0.26,
+     0.32
+    ]
+   ],
+   "soc_tetto_annuo": 0.32
+  }
+ }
+}
